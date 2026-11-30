@@ -94,7 +94,7 @@ Text fields read up to 128 tokens.
 
 | Setting | SMALL | MEDIUM | LARGE |
 | --- | ---: | ---: | ---: |
-| Width / root layers / heads | 112 / 3 / 4 | 112 / 1 / 8 | 112 / 1 / 8 |
+| Width / root layers / heads | 112 / 3 / 4 | 128 / 1 / 8 | 112 / 1 / 8 |
 | Branch layers / heads / summary vectors | 1 / 4 / 5 | 1 / 4 / 2 | 1 / 4 / 2 |
 | Model outer / inner history caps | 128 / 32 | 40 / 8 | 40 / 8 |
 | Training batch size | 32 | 512 | 512 |
