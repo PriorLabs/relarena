@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import copy
 import json
-import os
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -82,51 +80,11 @@ class RelFlowModel(RelArenaModel):
         return predict(self.fitted, task, db, table)
 
 
-v4_search_space = partial(search_space, schema_version=4)
-v5_search_space = partial(search_space, schema_version=5)
-
-
-def v6_search_space(stats: TaskStats) -> SearchSpace:
-    """Load the SMALL preset named by RELARENA_SMALL_PRESET; reject other sizes."""
-    rows = stats.num_train_nodes
-    if not 0 < rows < 20_000:
-        raise ValueError("This preset package covers SMALL training sizes only")
-    preset = json.loads(Path(os.environ["RELARENA_SMALL_PRESET"]).read_bytes())
-    return SearchSpace(default_overrides={**preset, "training_rows": rows})
-
-
-def v7_search_space(stats: TaskStats) -> SearchSpace:
-    """Resolve the schema V7 preset for the training set's size tier.
-
-    SMALL takes the frozen preset named by RELARENA_SMALL_PRESET; MEDIUM and LARGE
-    take the packaged tiers.json preset, or the file named by RELARENA_MEDIUM_PRESET
-    or RELARENA_LARGE_PRESET.
-    """
-    rows = stats.num_train_nodes
-    if rows <= 0:
-        raise ValueError(f"relflow needs a positive training size, got {rows!r}")
-    tier = "small" if rows < 20_000 else "medium" if rows < 500_000 else "large"
-    if tier == "small":
-        return SearchSpace(
-            default_overrides={
-                **v6_search_space(stats).default_overrides,
-                "schema_version": 7,
-            }
-        )
-    override = os.environ.get(f"RELARENA_{tier.upper()}_PRESET")
-    preset = (
-        json.loads(Path(override).read_bytes())
-        if override
-        else json.loads(Path(__file__).with_name("tiers.json").read_text())[tier]
-    )
-    return SearchSpace(
-        default_overrides={**preset, "training_rows": rows, "schema_version": 7}
-    )
-
-
-@register_model(search_space=v4_search_space)
 class RelFlowV4Model(RelFlowModel):
-    """V4 outcome histories, relational summaries and automatic hurdle regression."""
+    """V4 outcome histories, relational summaries and automatic hurdle regression.
+
+    V4 to V7 are unregistered bases of the dated models below.
+    """
 
     name = "relflow-v4"
     schema_version = 4
@@ -136,7 +94,6 @@ class RelFlowV4Model(RelFlowModel):
         super().__init__({**config, "schema_version": self.schema_version}, **kwargs)
 
 
-@register_model(search_space=v5_search_space)
 class RelFlowV5Model(RelFlowV4Model):
     """Point-in-time relational features with native nullable regression targets."""
 
@@ -144,7 +101,6 @@ class RelFlowV5Model(RelFlowV4Model):
     schema_version = 5
 
 
-@register_model(search_space=v6_search_space)
 class RelFlowV6Model(RelFlowV5Model):
     """Add the arithmetic mean of each entity's mature, supplied outcomes."""
 
@@ -168,7 +124,6 @@ class RelFlowV6Model(RelFlowV5Model):
         super().fit(task, db, train_table, val_table, seed=seed, time_limit=time_limit)
 
 
-@register_model(search_space=v7_search_space)
 class RelFlowV7Model(RelFlowV6Model):
     """Position dated relation rows and prior outcomes by their own clocks."""
 
