@@ -72,7 +72,7 @@ class Hurdle:
 
 @dataclass(frozen=True)
 class Bins:
-    """Distributional regression head: a categorical over quantile bins of the fitting labels.
+    """Distributional regression head: a categorical over quantile bins of labels.
 
     Bin ``i`` holds labels in ``(cuts[i-1], cuts[i]]`` and is represented by the lower
     median of its fitting labels. The readout is the lower median of the predicted
@@ -86,6 +86,7 @@ class Bins:
 
     @classmethod
     def fit(cls, values: np.ndarray, n_bins: int) -> Bins:
+        """Cut the fitting labels into at most ``n_bins`` bins at their quantiles."""
         if type(n_bins) is not int or n_bins < 2:
             raise ValueError(f"Bins head needs an integer n_bins >= 2, got {n_bins!r}.")
         values = np.sort(np.asarray(values, dtype=np.float64))
@@ -103,6 +104,7 @@ class Bins:
         return cls(tuple(cuts.tolist()), tuple(amounts.tolist()))
 
     def field(self) -> dict:
+        """Declare a masked enum target that reads out every bin's probability."""
         return {
             "type": "enum",
             "values": list(range(len(self.amounts))),
@@ -111,6 +113,7 @@ class Bins:
         }
 
     def preprocessor(self) -> rf.Preprocessor:
+        """Bind the label-to-bin-index mapping to these cuts."""
         return binned_target.partial(cuts=self.cuts)
 
     def probabilities(self, output: pl.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -136,6 +139,7 @@ class Bins:
         return positions, ordered / total
 
     def median(self, probabilities: np.ndarray) -> np.ndarray:
+        """Return the bin representative at each row's lower median."""
         cdf = np.cumsum(probabilities, axis=1)
         index = np.minimum((cdf < 0.5).sum(axis=1), len(self.amounts) - 1)
         return np.asarray(self.amounts, dtype=np.float64)[index]

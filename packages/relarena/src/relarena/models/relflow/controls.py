@@ -1,12 +1,20 @@
 """Per-update cosine LR and pre-clip norm telemetry for a single-device full refit."""
 
+from __future__ import annotations
+
 import math
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 import lightning.pytorch as lit
 import torch
 
+if TYPE_CHECKING:
+    import relflow as rf
 
-def multiplier(step, steps, floor):
+
+def multiplier(step: int, steps: int, floor: float) -> float:
+    """Cosine LR factor from 1.0 at step 0 down to ``floor`` at step ``steps - 1``."""
     if steps <= 1 or step <= 0 or floor == 1.0:
         return 1.0
     if step >= steps - 1:
@@ -14,11 +22,14 @@ def multiplier(step, steps, floor):
     return floor + (1.0 - floor) * (1.0 + math.cos(math.pi * step / (steps - 1))) / 2
 
 
-def scheduler(steps, floor):
+def scheduler(
+    steps: int, floor: float
+) -> Callable[[rf.Model, torch.optim.Optimizer], dict[str, Any]] | None:
+    """Per-step cosine LambdaLR factory over ``steps``, or None for a constant LR."""
     if floor == 1.0:
         return None
 
-    def bind(model, optimizer):
+    def bind(model: rf.Model, optimizer: torch.optim.Optimizer) -> dict[str, Any]:
         schedule = torch.optim.lr_scheduler.LambdaLR(
             optimizer, lr_lambda=lambda step: multiplier(step, steps, floor)
         )
@@ -28,9 +39,10 @@ def scheduler(steps, floor):
 
 
 class OptimizerMeasurements(lit.Callback):
-    """Observe actual optimizer LRs and unscaled gradients before Lightning clips them."""
+    """Observe actual optimizer LRs and unscaled gradients before they are clipped."""
 
-    def __init__(self, steps, peak, floor, threshold):
+    def __init__(self, steps: int, peak: float, floor: float, threshold: float):
+        """Store the schedule horizon, peak LR, LR floor ratio and clip threshold."""
         # steps is the schedule horizon; training may stop earlier.
         self.steps = steps
         self.peak = peak
@@ -42,7 +54,13 @@ class OptimizerMeasurements(lit.Callback):
         self.last_lr = None
 
     @torch.no_grad()
-    def on_before_optimizer_step(self, trainer, pl_module, optimizer):
+    def on_before_optimizer_step(
+        self,
+        trainer: lit.Trainer,
+        pl_module: lit.LightningModule,
+        optimizer: torch.optim.Optimizer,
+    ) -> None:
+        """Check clipping and the scheduled LR, then tally the pre-clip L2 norm."""
         if (
             trainer.gradient_clip_val != self.threshold
             or getattr(
@@ -56,16 +74,19 @@ class OptimizerMeasurements(lit.Callback):
                 "Trainer clipping differs from the sampled L2 norm threshold"
             )
         rates = {float(group["lr"]) for group in optimizer.param_groups}
-        # The completed step count, not this callback's tally: a resumed fit repeats steps.
+        # The completed step count, not this callback's tally: a resumed fit repeats
+        # steps.
         expected = self.peak * multiplier(trainer.global_step, self.steps, self.floor)
         if len(rates) != 1:
             raise ValueError(
-                "The shared recipe requires one learning rate across AdamW parameter groups"
+                "The shared recipe requires one learning rate across AdamW "
+                "parameter groups"
             )
         rate = rates.pop()
         if not math.isclose(rate, expected, rel_tol=1e-12, abs_tol=1e-16):
             raise ValueError(
-                f"Optimizer LR at step {trainer.global_step} is {rate}, expected {expected}"
+                f"Optimizer LR at step {trainer.global_step} is {rate}, "
+                f"expected {expected}"
             )
         grads = [
             p.grad
@@ -85,7 +106,7 @@ class OptimizerMeasurements(lit.Callback):
         self.last_lr = rate
         self.updates += 1
 
-    def result(self, steps):
+    def result(self, steps: int) -> dict[str, Any]:
         """Summary of a fit that completed ``steps`` optimizer steps."""
         if self.counts is None or steps < 1:
             raise ValueError(

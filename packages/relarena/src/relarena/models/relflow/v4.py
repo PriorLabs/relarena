@@ -75,7 +75,8 @@ class History:
         """Derive paths from declared keys and store only harness-supplied labels."""
         if schema_version not in (4, 5, 6, 7):
             raise ValueError(
-                f"Outcome history requires schema V4 through V7, got {schema_version!r}."
+                "Outcome history requires schema V4 through V7, "
+                f"got {schema_version!r}."
             )
         if type(ordinal_hurdle) is not bool or type(number_hurdle) is not bool:
             raise ValueError("ordinal_hurdle and number_hurdle must be booleans.")
@@ -352,7 +353,8 @@ class History:
         ]
         if self.outcome_mean is not None:
             columns.append(
-                f"list_avg(list_transform({quote(self.history)}, x -> CAST(x.value AS DOUBLE))) "
+                f"list_avg(list_transform({quote(self.history)}, "
+                "x -> CAST(x.value AS DOUBLE))) "
                 f"AS {quote(self.outcome_mean)}"
             )
         joins = ["LEFT JOIN relflow_v4.history h ON h.entity = a.__entity_key"]

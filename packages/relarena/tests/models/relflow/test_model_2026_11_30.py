@@ -78,7 +78,8 @@ def test__fit_predict__tiny_supplied_database__satisfies_contract(
     for name in ("PYTHONHASHSEED", "CUBLAS_WORKSPACE_CONFIG"):
         monkeypatch.delenv(name, raising=False)  # the harness sets neither
     task, db, train = fixture(kind)
-    # Every RelBench task carries its horizon and test boundary; outcome histories use both.
+    # Every RelBench task carries its horizon and test boundary; outcome histories
+    # use both.
     task.timedelta = pd.Timedelta(days=2)
     task.dataset.test_timestamp = pd.Timestamp("2020-01-20")
     space = search_space_2026_11_30(TaskStats(len(train.df)))

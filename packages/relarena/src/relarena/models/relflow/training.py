@@ -35,6 +35,8 @@ from . import controls, derive, raw, targets
 from .context import Context, infer, materialize
 
 if TYPE_CHECKING:
+    from lightning.pytorch.utilities.types import STEP_OUTPUT
+
     from .v4 import History
 
 
@@ -74,6 +76,7 @@ class Policy:
 
     @classmethod
     def parse(cls, recipe: dict[str, Any]) -> Policy:
+        """Read and validate a recipe's stopping and readout settings."""
         stop = recipe.get("stop")
         if stop not in (None, "entropy", "holdout"):
             raise ValueError(
@@ -106,7 +109,8 @@ class Policy:
         every = recipe.get("validate_every")
         if every is not None and (type(every) is not int or every < 1):
             raise ValueError(
-                f"recipe validate_every must be a positive integer or null, got {every!r}."
+                "recipe validate_every must be a positive integer or null, "
+                f"got {every!r}."
             )
         split = recipe.get("holdout_split", "entity")
         if split not in ("entity", "time"):
@@ -124,25 +128,27 @@ class Policy:
         )
 
 
-# Held-out anchors validated: below the floor the loss is too noisy to stop by; above the
-# cap, each validation costs more than it resolves. At most a quarter of anchors.
+# Held-out anchors validated: below the floor the loss is too noisy to stop by; above
+# the cap, each validation costs more than it resolves. At most a quarter of anchors.
 HOLDOUT_ROWS = (1000, 20_000)
 # Snapshots a step-budgeted trace keeps: each costs a readout of every prediction row.
 TRACE_CAP = 32
 # Prediction rows a step-budgeted trace reads out per snapshot, in-process: each worker
-# respawn and every extra row is paid once per snapshot. The final prediction uses all rows.
+# respawn and every extra row is paid once per snapshot. The final prediction uses all
+# rows.
 TRACE_ROWS = 8192
 # Snapshots per pass in a pass-budgeted fit: a stopping rule can then land inside the
 # first pass, where tasks that memorize fast peak.
 SNAPSHOTS_PER_PASS = 2
-# A probed micro-batch must leave this share of device memory free for the unlucky batch.
+# A probed micro-batch must leave this share of device memory free for the unlucky
+# batch.
 HEADROOM = 0.8
 MIN_BATCH = 8
 
 
 @dataclass
 class Fitted:
-    """Trained members, fixed structure, owned scratch directory and inference policy."""
+    """Trained members, fixed structure, owned scratch directory, inference policy."""
 
     model: Any
     structure: raw.Task
@@ -160,7 +166,8 @@ class Fitted:
     snapshots: list[list[dict[str, Any]]] | None = None
     telemetry: list[list[dict[str, Any]]] | None = None
     selection: list[dict[str, Any]] | None = None
-    # Labels of the validated holdout rows in source order, for tracing holdout predictions.
+    # Labels of the validated holdout rows in source order, for tracing holdout
+    # predictions.
     holdout_labels: np.ndarray | None = None
 
 
@@ -173,8 +180,9 @@ class Snapshots(lit.Callback):
     snapshot at step s is the model a run stopping at s would produce, so one fit traces
     its whole stopping curve. Frozen parameters never change and are not copied, so load
     a snapshot with ``strict=False``. A run that stops between snapshots keeps its final
-    weights as the last one. With ``cap``, a fit of unknown length keeps at most that many
-    evenly spaced snapshots: past the cap, every other one is dropped and the spacing doubles.
+    weights as the last one. With ``cap``, a fit of unknown length keeps at most that
+    many evenly spaced snapshots: past the cap, every other one is dropped and the
+    spacing doubles.
     """
 
     def __init__(
@@ -185,21 +193,26 @@ class Snapshots(lit.Callback):
         offsets: tuple[int, ...] = (0,),
         cap: int | None = None,
     ):
+        """Set the snapshot spacing, EMA source, steps per pass and optional cap."""
         self.every = every
         self.cap = cap
         self.offsets = offsets
         self.per_pass = per_pass
         self.ema = ema
         self.states: list[dict[str, Any]] = []
-        # Signals a running fit can observe without labels, one record per snapshot, so a
-        # stopping rule can later be fitted against the traced held-out scores.
+        # Signals a running fit can observe without labels, one record per snapshot, so
+        # a stopping rule can later be fitted against the traced held-out scores.
         self.telemetry: list[dict[str, Any]] = []
         self.losses: list[float] = []
         self.frozen: set[str] = set()
-        # Every validation's monitored loss, on the averaged weights early stopping judges.
+        # Every validation's monitored loss, on the averaged weights early stopping
+        # judges.
         self.validation: list[dict[str, float]] = []
 
-    def on_validation_end(self, trainer, pl_module):
+    def on_validation_end(
+        self, trainer: lit.Trainer, pl_module: lit.LightningModule
+    ) -> None:
+        """Record the monitored validation loss, skipping sanity checks."""
         loss = trainer.callback_metrics.get("loss/validate")
         if isinstance(loss, torch.Tensor) and not trainer.sanity_checking:
             self.validation.append(
@@ -210,14 +223,25 @@ class Snapshots(lit.Callback):
                 }
             )
 
-    def on_train_start(self, trainer, pl_module):
+    def on_train_start(
+        self, trainer: lit.Trainer, pl_module: lit.LightningModule
+    ) -> None:
+        """Note the frozen parameters, which snapshots do not copy."""
         self.frozen = {
             name
             for name, value in pl_module.named_parameters()
             if not value.requires_grad
         }
 
-    def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
+    def on_train_batch_end(
+        self,
+        trainer: lit.Trainer,
+        pl_module: lit.LightningModule,
+        outputs: STEP_OUTPUT,
+        batch: Any,
+        batch_idx: int,
+    ) -> None:
+        """Log the batch loss and snapshot on scheduled steps, thinning past the cap."""
         loss = outputs.get("loss") if isinstance(outputs, dict) else outputs
         if isinstance(loss, torch.Tensor):
             self.losses.append(float(loss.detach()))
@@ -227,7 +251,10 @@ class Snapshots(lit.Callback):
                 self.states, self.telemetry = self.states[1::2], self.telemetry[1::2]
                 self.every *= 2
 
-    def on_train_end(self, trainer, pl_module):
+    def on_train_end(
+        self, trainer: lit.Trainer, pl_module: lit.LightningModule
+    ) -> None:
+        """Keep the final weights unless their step already has a snapshot."""
         self.take(trainer, pl_module)
 
     def discard(self, step: int) -> None:
@@ -238,9 +265,11 @@ class Snapshots(lit.Callback):
         self.losses = []
 
     @torch.no_grad()
-    def take(self, trainer, pl_module):
+    def take(self, trainer: lit.Trainer, pl_module: lit.LightningModule) -> None:
+        """Record telemetry and a CPU copy of the non-frozen inference weights."""
         step = int(trainer.global_step)
-        # Accumulated micro-batches share one optimizer step; keep one snapshot per step.
+        # Accumulated micro-batches share one optimizer step; keep one snapshot per
+        # step.
         if step == 0 or (self.telemetry and self.telemetry[-1]["step"] == step):
             return
         record = {
@@ -307,16 +336,28 @@ class Deadline(lit.Callback):
     """
 
     def __init__(self, deadline: float, rows: int, after: Any):
+        """Set the monotonic deadline, rows per optimizer step and ``after``."""
         self.deadline = deadline
         self.rows = rows
         self.after = after
         self.mark: tuple[float, int] | None = None
         self.stopped = False
 
-    def on_train_start(self, trainer, pl_module):
+    def on_train_start(
+        self, trainer: lit.Trainer, pl_module: lit.LightningModule
+    ) -> None:
+        """Restart the rate measurement."""
         self.mark = None
 
-    def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
+    def on_train_batch_end(
+        self,
+        trainer: lit.Trainer,
+        pl_module: lit.LightningModule,
+        outputs: STEP_OUTPUT,
+        batch: Any,
+        batch_idx: int,
+    ) -> None:
+        """Stop training once the post-training work would overrun the deadline."""
         now = time.monotonic()
         if self.mark is None:
             self.mark = (now, trainer.global_step)
@@ -334,14 +375,26 @@ class Deadline(lit.Callback):
 
 
 class Resume(lit.Callback):
-    """Save the full training state every ``every`` optimizer steps for an out-of-memory restart."""
+    """Save the full training state every ``every`` optimizer steps.
+
+    The saved state lets a fit restart after running out of memory.
+    """
 
     def __init__(self, every: int, path: Path):
+        """Checkpoint to ``path`` every ``every`` optimizer steps."""
         self.every = every
         self.path = path
         self.step = 0
 
-    def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
+    def on_train_batch_end(
+        self,
+        trainer: lit.Trainer,
+        pl_module: lit.LightningModule,
+        outputs: STEP_OUTPUT,
+        batch: Any,
+        batch_idx: int,
+    ) -> None:
+        """Replace the checkpoint at each new multiple of ``every`` steps."""
         step = trainer.global_step
         if step and step % self.every == 0 and step != self.step:
             pending = self.path.with_suffix(".pending")
@@ -628,17 +681,18 @@ def concatenate(parts: list[Path], output: Path) -> int:
 def holdout(
     frame: Any, task: EntityTask, fraction: float, seed: int, split: str = "entity"
 ) -> tuple[np.ndarray, np.ndarray] | None:
-    """Anchors withheld from training and the subset validated, about ``fraction`` of all.
+    """Anchors withheld from training and those validated, about ``fraction`` of all.
 
-    "entity": test anchors are later rows of entities seen in training, so held-out rows
-    come from the most recent anchors, and every recent anchor of a drawn entity is held
-    out with the others: no training row of that entity is later than one of its held-out
-    rows. Other entities' contemporaneous anchors stay in training.
+    "entity": test anchors are later rows of entities seen in training, so held-out
+    rows come from the most recent anchors, and every recent anchor of a drawn entity
+    is held out with the others: no training row of that entity is later than one of
+    its held-out rows. Other entities' contemporaneous anchors stay in training.
 
-    "time": every anchor at the latest timestamps is withheld, whole timestamps until they
-    reach the target, so no training row shares or follows a held-out time, as test anchors
-    follow all of training. That may withhold more than ``fraction`` (up to half of the
-    anchors); at most ``HOLDOUT_ROWS[1]`` of them, drawn at random, are validated.
+    "time": every anchor at the latest timestamps is withheld, whole timestamps until
+    they reach the target, so no training row shares or follows a held-out time, as
+    test anchors follow all of training. That may withhold more than ``fraction`` (up
+    to half of the anchors); at most ``HOLDOUT_ROWS[1]`` of them, drawn at random, are
+    validated.
     """
     target = min(max(round(fraction * len(frame)), HOLDOUT_ROWS[0]), HOLDOUT_ROWS[1])
     times = frame[task.time_col].to_numpy()
@@ -676,7 +730,7 @@ def holdout(
 
 
 def subset(path: Path, rows: np.ndarray, output: Path) -> None:
-    """Write the given sorted row positions of a source as a trace source, renumbered in order."""
+    """Write the rows at sorted positions ``rows`` as a renumbered trace source."""
     source = pq.read_table(path)
     picked = source.filter(
         pa.array(np.isin(source.column("__row_position").to_numpy(), rows))
@@ -691,7 +745,7 @@ def subset(path: Path, rows: np.ndarray, output: Path) -> None:
 
 
 def entropies(readouts: list[np.ndarray]) -> list[float]:
-    """Mean binary entropy of each snapshot's probabilities on the rows being predicted."""
+    """Mean binary entropy of each snapshot's probabilities over the predicted rows."""
     values = []
     for probabilities in readouts:
         q = np.clip(probabilities, 1e-6, 1 - 1e-6)
@@ -736,7 +790,7 @@ def probe(
     seed: int,
     precision: str,
 ) -> int:
-    """Largest micro-batch, at most ``batch``, that trains on the heaviest rows with headroom.
+    """Largest micro-batch up to ``batch`` that trains the heaviest rows with headroom.
 
     A random batch understates memory because collection widths vary per batch, so the
     probe trains two steps on the rows with the most nested records instead.
@@ -801,7 +855,8 @@ def probe(
             return micro
         if micro // 2 < MIN_BATCH:
             raise RuntimeError(
-                f"relflow cannot train even {micro} of the heaviest rows within {HEADROOM:.0%} of device memory."
+                f"relflow cannot train even {micro} of the heaviest rows within "
+                f"{HEADROOM:.0%} of device memory."
             )
         micro //= 2
 
@@ -894,9 +949,11 @@ def fit(
         )
         if policy.stop == "holdout" and picked is None:
             raise ValueError(
-                f"relflow {policy.split} holdout early stopping needs at least {4 * HOLDOUT_ROWS[0]} training "
-                f"anchors spread over enough entities or timestamps, got {len(frame)} anchors at "
-                f"{frame[task.time_col].nunique()} timestamps; use passes without a holdout stop."
+                f"relflow {policy.split} holdout early stopping needs at least "
+                f"{4 * HOLDOUT_ROWS[0]} training anchors spread over enough "
+                f"entities or timestamps, got {len(frame)} anchors at "
+                f"{frame[task.time_col].nunique()} timestamps; "
+                "use passes without a holdout stop."
             )
         held, checked = (
             (np.zeros(len(frame), dtype=bool),) * 2 if picked is None else picked
@@ -968,19 +1025,22 @@ def fit(
             passes = recipe["regression_passes"]
             if type(passes) is not int or not 1 <= passes <= recipe["passes"]:
                 raise ValueError(
-                    f"recipe regression_passes must be an integer in [1, passes], got {passes!r}."
+                    "recipe regression_passes must be an integer in [1, passes], "
+                    f"got {passes!r}."
                 )
         steps = per_pass * passes
         schedule_passes = recipe.get("schedule_passes", recipe["passes"])
         if type(schedule_passes) is not int or schedule_passes < recipe["passes"]:
             raise ValueError(
-                f"schedule_passes must be an integer >= passes, got {schedule_passes!r}."
+                "schedule_passes must be an integer >= passes, "
+                f"got {schedule_passes!r}."
             )
         horizon = per_pass * schedule_passes
     else:
         if type(ceiling) is not int or ceiling < 1 or "passes" in recipe:
             raise ValueError(
-                f"recipe max_steps must be a positive integer replacing passes, got {ceiling!r}."
+                "recipe max_steps must be a positive integer replacing passes, "
+                f"got {ceiling!r}."
             )
         steps = horizon = ceiling
     # Validate and snapshot every half pass, bounded so large tables still check in well
@@ -1023,9 +1083,10 @@ def fit(
             precision,
         )
     accumulate = batch_size // micro
-    # Work left after the last member trains, for the time budget: preparing and reading
-    # out roughly a validation period's worth of predictions, once per kept snapshot when
-    # a prediction-time policy reads them all. Validation is inside the measured rate.
+    # Work left after the last member trains, for the time budget: preparing and
+    # reading out roughly a validation period's worth of predictions, once per kept
+    # snapshot when a prediction-time policy reads them all. Validation is inside the
+    # measured rate.
     predicted = max(int(stale.sum()), math.ceil(0.1 * len(train_table)))
     sweeps = max(1, steps * len(offsets) // every) if keep and not trace else 1
     margin = 0.0 if budget is None else max(120.0, 0.03 * budget)
@@ -1062,7 +1123,9 @@ def fit(
     for member in range(members):
         began = time.monotonic()
         if deadline is not None and member and deadline - began < spent:
-            break  # Another member would not finish; the members already trained make the ensemble.
+            # Another member would not finish; the members already trained make the
+            # ensemble.
+            break
         if deadline is not None and began >= deadline:
             raise TimeoutError(
                 "relflow exhausted its fit budget before training began."
@@ -1106,8 +1169,9 @@ def fit(
         checkpoint = None
         while True:
             model = rf.Model.from_yaml(schema_path, batch_size=micro)
-            # Holdout early stopping validates every `interval` optimizer steps (Lightning
-            # counts micro-batches) and rolls back to the lowest validation loss at the end.
+            # Holdout early stopping validates every `interval` optimizer steps
+            # (Lightning counts micro-batches) and rolls back to the lowest validation
+            # loss at the end.
             validation = (
                 dict(
                     early_stopping=True,
@@ -1171,8 +1235,9 @@ def fit(
             except torch.cuda.OutOfMemoryError:
                 if saver is None or micro // 2 < MIN_BATCH:
                     raise
-            # Out of memory on an unlucky batch: halve the micro-batch, keep the effective
-            # batch through accumulation, and resume from the last saved state.
+            # Out of memory on an unlucky batch: halve the micro-batch, keep the
+            # effective batch through accumulation, and resume from the last saved
+            # state.
             del model
             gc.collect()
             torch.cuda.empty_cache()
@@ -1304,9 +1369,9 @@ def predict(fitted: Fitted, task: EntityTask, db: Database, table: Table) -> np.
     readouts, traces, chosen = [], [], []
     sample = checked = held = None
     if policy.stop == "holdout" and fitted.snapshots and fitted.snapshots[0]:
-        # Step-budgeted traces chart the test curve and the holdout curve the stop judged,
-        # each on a fixed row sample read in-process, so stopping rules can be replayed on
-        # holdout predictions and checked against test.
+        # Step-budgeted traces chart the test curve and the holdout curve the stop
+        # judged, each on a fixed row sample read in-process, so stopping rules can be
+        # replayed on holdout predictions and checked against test.
         sample = np.sort(
             np.random.default_rng(0).choice(
                 len(table), min(len(table), TRACE_ROWS), replace=False
