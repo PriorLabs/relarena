@@ -17,8 +17,9 @@ from relarena_core.search_space import TaskStats
 from .test_model import fixture
 
 
-def test__registry__dated_name__resolves_to_model() -> None:
+def test__registry__dated_name_and_latest_alias__resolve_to_model() -> None:
     assert registry.get("relflow-2026-11-30") is RelFlow20261130Model
+    assert registry.get("relflow-latest") is RelFlow20261130Model
 
 
 @pytest.mark.parametrize(

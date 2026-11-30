@@ -130,4 +130,4 @@ class RelFlow20261130Model(RelFlowModel):
         super().fit(task, db, train_table, val_table, seed=seed, time_limit=time_limit)
 
 
-registry.register_alias("relflow-latest", RelFlowModel.name)
+registry.register_alias("relflow-latest", RelFlow20261130Model.name)
