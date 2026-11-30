@@ -1,5 +1,5 @@
-"""relflow singleton-preset baseline."""
+"""Versioned relflow baselines and the published size-tier search space."""
 
-from .model import RelFlowModel, search_space
+from .model import RelFlowModel, RelFlowV4Model, RelFlowV5Model, RelFlowV6Model, RelFlowV7Model, search_space
 
-__all__ = ["RelFlowModel", "search_space"]
+__all__ = ["RelFlowModel", "RelFlowV4Model", "RelFlowV5Model", "RelFlowV6Model", "RelFlowV7Model", "search_space"]
