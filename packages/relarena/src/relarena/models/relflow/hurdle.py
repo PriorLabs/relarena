@@ -1,4 +1,4 @@
-"""Zero-hurdle regression heads for zero-inflated, nonnegative targets."""
+"""Regression heads: a zero hurdle for zero-inflated targets, a binned distribution."""
 
 from __future__ import annotations
 
@@ -91,4 +91,90 @@ def positive_estimate(
     prediction = np.where(p_zero >= 0.5, 0.0, np.maximum(minimum, amounts))
     return frame.select("inputs").with_columns(
         pl.Series("estimate", prediction), pl.Series("p_zero", p_zero)
+    )
+
+
+@dataclass(frozen=True)
+class Bins:
+    """Distributional regression head over quantile bins of the fitting labels.
+
+    Bin ``i`` holds labels in ``(cuts[i-1], cuts[i]]`` and is represented by the
+    lower median of its fitting labels. The readout is the lower median of the
+    predicted distribution, which minimizes absolute error over the bin
+    representatives. Zeros and other repeated labels keep one bin, so zero
+    inflation needs no separate state.
+    """
+
+    cuts: tuple[float, ...]
+    amounts: tuple[float, ...]
+
+    @classmethod
+    def fit(cls, values: np.ndarray, n_bins: int) -> Bins:
+        """Cut the sorted fitting labels into at most ``n_bins`` quantile bins."""
+        if type(n_bins) is not int or n_bins < 2:
+            raise ValueError(f"Bins head needs an integer n_bins >= 2, got {n_bins!r}.")
+        values = np.sort(np.asarray(values, dtype=np.float64))
+        if not len(values) or not np.isfinite(values).all():
+            raise ValueError("Bins head requires finite fitting labels.")
+        unique = np.unique(values)
+        if len(unique) <= n_bins:
+            return cls(tuple(unique[:-1].tolist()), tuple(unique.tolist()))
+        ranks = (np.arange(1, n_bins) * len(values) - 1) // n_bins
+        cuts = np.unique(values[ranks])
+        cuts = cuts[cuts < values[-1]]
+        stops = np.searchsorted(values, cuts, side="right")
+        bounds = np.r_[0, stops, len(values)]
+        amounts = values[(bounds[:-1] + bounds[1:] - 1) // 2]
+        return cls(tuple(cuts.tolist()), tuple(amounts.tolist()))
+
+    def field(self) -> dict:
+        """Declare the masked categorical target over bin indices."""
+        return {
+            "type": "enum",
+            "values": list(range(len(self.amounts))),
+            "topk": [len(self.amounts)],
+            "mask": True,
+        }
+
+    def preprocessor(self) -> rf.Preprocessor:
+        """Map fitting labels to bin indices."""
+        return binned_target.partial(cuts=self.cuts)
+
+    def probabilities(self, output: pl.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+        """Row positions and the normalized bin distribution of every prediction."""
+        target = output["predictions"].struct.field("target")
+        candidates = target.struct.field("content").struct.field("topk").explode()
+        shape = (len(output), len(self.amounts))
+        ids = candidates.struct.field("value").cast(pl.Int64).to_numpy().reshape(shape)
+        mass = (
+            candidates.struct.field("probability")
+            .to_numpy()
+            .astype(np.float64)
+            .reshape(shape)
+        )
+        if not np.isfinite(mass).all() or (mass < 0).any():
+            raise ValueError("The bins decoder returned invalid probabilities.")
+        ordered = np.empty(shape, dtype=np.float64)
+        np.put_along_axis(ordered, ids, mass, axis=1)
+        total = ordered.sum(axis=1, keepdims=True)
+        if (total <= 0).any():
+            raise ValueError("The bins decoder assigned no mass to any bin.")
+        positions = output["inputs"].struct.field("__row_position").to_numpy()
+        return positions, ordered / total
+
+    def median(self, probabilities: np.ndarray) -> np.ndarray:
+        """Lower median of each row's distribution over the bin representatives."""
+        cdf = np.cumsum(probabilities, axis=1)
+        index = np.minimum((cdf < 0.5).sum(axis=1), len(self.amounts) - 1)
+        return np.asarray(self.amounts, dtype=np.float64)[index]
+
+
+@rf.preprocess
+def binned_target(frame: pl.DataFrame, *, cuts: tuple[float, ...]) -> pl.DataFrame:
+    """Replace each finite fitting label with its bin index."""
+    values = frame["target"].to_numpy().astype(np.float64)
+    if not np.isfinite(values).all():
+        raise ValueError("A bins target requires finite labels.")
+    return frame.with_columns(
+        pl.Series("target", np.searchsorted(np.asarray(cuts), values), dtype=pl.Int64)
     )

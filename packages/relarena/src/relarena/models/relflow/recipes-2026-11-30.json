@@ -31,10 +31,11 @@
       "ordinal_hurdle": true,
       "passes": 12,
       "readout": "average",
-      "regression_passes": 5,
+      "regression_passes": null,
       "root_cross": true,
       "stop": "entropy",
-      "weight_decay": 0.058989
+      "weight_decay": 0.058989,
+      "bins": 48
     },
     "execution": {
       "batch_size": 32,

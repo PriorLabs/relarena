@@ -88,8 +88,10 @@ This version keeps the tiers and derived structure above and adds to each anchor
   their own clock.
 
 Regression labels that are all integral train an ordinal target; others train a
-number target. A nonnegative regression target with at least 5% zeros gets a zero
-hurdle, on ordinal targets only in SMALL and on both kinds in MEDIUM and LARGE.
+number target. In MEDIUM and LARGE, a nonnegative regression target with at least
+5% zeros gets a zero hurdle. SMALL regression instead predicts a distribution over
+48 quantile bins of the fitting labels (zeros get their own bin) and reads out its
+median.
 Text fields read up to 128 tokens.
 
 | Setting | SMALL | MEDIUM | LARGE |
@@ -99,17 +101,18 @@ Text fields read up to 128 tokens.
 | Model outer / inner history caps | 128 / 32 | 40 / 8 | 40 / 8 |
 | Training batch size | 32 | 512 | 512 |
 | Loader workers on CUDA | 0 | 4 | 4 |
-| Stop | entropy rule (binary), pass 5 (regression) | training holdout | training holdout |
+| Stop | entropy rule | training holdout | training holdout |
 | Wall-clock budget per run | none | 11 h, 30% to the tuning trial | 14 h, 35% to the tuning trial |
 
 The complete settings live in
 [`recipes-2026-11-30.json`](../../packages/relarena/src/relarena/models/relflow/recipes-2026-11-30.json).
 
-- **SMALL** snapshots twice per pass for up to 12 passes. For binary tasks,
+- **SMALL** snapshots twice per pass for up to 12 passes. For every task,
   prediction finds the first snapshot k whose mean predictive entropy on the
   predicted rows falls to 0.8 of the first snapshot's, then averages snapshots
-  1..k. This rule reads no labels. Regression trains for 5 passes and keeps its
-  final weights.
+  1..k (or all of them, if none reaches 0.8). This rule reads no labels. Binary
+  tasks average probabilities; regression averages bin distributions and reads
+  out the median.
 - **MEDIUM and LARGE** withhold about 5% of training anchors, bounded to
   1,000–20,000 rows: the most recent anchors of randomly drawn entities.
   Validation runs every half pass (at most every 2,000 steps), training stops

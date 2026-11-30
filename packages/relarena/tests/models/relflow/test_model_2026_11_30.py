@@ -44,11 +44,23 @@ def test__space__training_rows__freezes_packaged_tier_default(
     assert config["schema_version"] == 7
 
 
-def test__space__small__stops_binary_by_entropy_and_regression_at_fixed_pass() -> None:
+def test__space__small__one_entropy_stop_for_every_task() -> None:
     recipe = search_space_2026_11_30(TaskStats(19_239)).default_overrides["recipe"]
     assert recipe["stop"] == "entropy"
     assert recipe["passes"] == 12
-    assert recipe["regression_passes"] == 5
+    assert recipe["regression_passes"] is None  # regression stops by the same rule
+    assert recipe["bins"] == 48
+
+
+def test__entropies__binary_and_binned__mean_per_row_entropy() -> None:
+    from relarena.models.relflow.training import entropies
+
+    flat = np.array([[0.25, 0.25, 0.25, 0.25]] * 3)
+    sure = np.array([[1.0, 0.0, 0.0, 0.0]] * 3)
+    binned = entropies([flat, sure])
+    assert binned[0] == pytest.approx(np.log(4))
+    assert binned[1] == pytest.approx(0.0, abs=1e-9)
+    assert entropies([np.array([0.5, 0.5])])[0] == pytest.approx(np.log(2))
 
 
 def test__space__large__budgets_fourteen_hours_per_fit() -> None:

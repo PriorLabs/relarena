@@ -15,7 +15,7 @@ from relbench.base import EntityTask, Table, TaskType
 
 from . import derive, raw, targets
 from .derive import quote
-from .hurdle import Hurdle
+from .hurdle import Bins, Hurdle
 
 if TYPE_CHECKING:
     from .context import Context
@@ -58,7 +58,7 @@ class History:
     elapsed: str
     events: list[Events]
     cohorts: list[Cohort]
-    hurdle: Hurdle | None
+    hurdle: Hurdle | Bins | None
     outcome_mean: str
 
     @classmethod
@@ -72,6 +72,7 @@ class History:
         *,
         ordinal_hurdle: bool = True,
         number_hurdle: bool = True,
+        bins: int | None = None,
     ) -> History:
         """Derive paths from declared keys and store only harness-supplied labels."""
         if type(ordinal_hurdle) is not bool or type(number_hurdle) is not bool:
@@ -109,16 +110,17 @@ class History:
         labels = pa.Table.from_pandas(
             frame.drop(columns="value"), preserve_index=False
         ).append_column("value", value)
-        hurdle = (
-            Hurdle.fit(
-                value.to_numpy(zero_copy_only=False), target_kind=structure.target_kind
-            )
-            if task.task_type == TaskType.REGRESSION
-            and (
-                ordinal_hurdle if structure.target_kind == "ordinal" else number_hurdle
-            )
-            else None
-        )
+        fitting = value.to_numpy(zero_copy_only=False)
+        regression = task.task_type == TaskType.REGRESSION
+        if regression and bins is not None:
+            # A binned distribution replaces the hurdle: zeros get their own bin.
+            hurdle = Bins.fit(fitting, bins)
+        elif regression and (
+            ordinal_hurdle if structure.target_kind == "ordinal" else number_hurdle
+        ):
+            hurdle = Hurdle.fit(fitting, target_kind=structure.target_kind)
+        else:
+            hurdle = None
 
         names = derive.Names()
         names.used.update(raw.model(structure)["fields"])

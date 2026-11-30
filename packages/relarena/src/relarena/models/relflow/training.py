@@ -433,10 +433,16 @@ def loader(
         shuffle["validate"] = False
     options = {}
     if not predict and history is not None and history.hurdle is not None:
-        from .hurdle import positive_target
+        from .hurdle import Bins, positive_target
 
-        # Validation scores the same zero-state target the model trains on.
-        options["preprocessor"] = {stratum: positive_target for stratum in sources}
+        # Validation scores the same target the model trains on: bin indices for a
+        # Bins head, zero states for a hurdle.
+        target = (
+            history.hurdle.preprocessor()
+            if isinstance(history.hurdle, Bins)
+            else positive_target
+        )
+        options["preprocessor"] = {stratum: target for stratum in sources}
     return rf.ArrowDataModule(
         **options,
         model=model,
@@ -504,9 +510,17 @@ def holdout(
 
 
 def entropies(readouts: list[np.ndarray]) -> list[float]:
-    """Mean binary entropy of each snapshot's probabilities over the predicted rows."""
+    """Mean predictive entropy of each snapshot over the predicted rows.
+
+    A 1-D readout holds binary probabilities; a 2-D readout holds a Bins head's
+    categorical distribution per row.
+    """
     values = []
     for probabilities in readouts:
+        if probabilities.ndim == 2:
+            q = np.clip(probabilities, 1e-12, 1.0)
+            values.append(float(-(probabilities * np.log(q)).sum(axis=1).mean()))
+            continue
         q = np.clip(probabilities, 1e-6, 1 - 1e-6)
         values.append(float(-(q * np.log(q) + (1 - q) * np.log1p(-q)).mean()))
     return values
@@ -691,6 +705,7 @@ def fit(
                 phase,
                 ordinal_hurdle=recipe.get("ordinal_hurdle", True),
                 number_hurdle=recipe.get("number_hurdle", True),
+                bins=recipe.get("bins"),
             )
             context.freeze()
             history.prepare(context)
@@ -763,7 +778,8 @@ def fit(
     ceiling = recipe.get("max_steps")
     if ceiling is None:
         passes = recipe["passes"]
-        # The entropy stop serves binary tasks; regression trains to its own pass count.
+        # Regression without a Bins head (no predictive distribution for the entropy
+        # stop) trains to its own pass count.
         if (
             task.task_type == TaskType.REGRESSION
             and recipe.get("regression_passes") is not None
@@ -985,12 +1001,17 @@ def predict(fitted: Fitted, task: EntityTask, db: Database, table: Table) -> np.
         )
     finally:
         context.close()
+    from .hurdle import Bins
+
     policy = fitted.policy
-    # Entropy stopping (binary tasks) and averaging read out every kept snapshot.
-    # Regression under an entropy policy keeps its final weights at regression_passes.
+    # Entropy stopping and averaging read out every kept snapshot. The rule needs a
+    # predictive distribution: binary probabilities, or a regression Bins head.
+    # Other regression heads keep their final weights at regression_passes.
     binary = task.task_type == TaskType.BINARY_CLASSIFICATION
+    hurdle = None if fitted.history is None else fitted.history.hurdle
+    binned = isinstance(hurdle, Bins)
     if fitted.snapshots and (
-        (policy.stop == "entropy" and binary)
+        (policy.stop == "entropy" and (binary or binned))
         or (policy.stop is None and policy.average)
     ):
         traced = sweep(fitted, fitted.model, fitted.snapshots, path, len(table))
@@ -1007,13 +1028,17 @@ def predict(fitted: Fitted, task: EntityTask, db: Database, table: Table) -> np.
         values = np.mean(window, axis=0)
     else:
         values = readout(fitted, fitted.model, path, len(table))
+    if binned:
+        values = hurdle.median(values)  # of the (averaged) distribution
     if not np.isfinite(values).all():
         raise RuntimeError("relflow predictions must be finite.")
     return values
 
 
 def readout(fitted: Fitted, model: Any, path: Path, rows: int) -> np.ndarray:
-    """One model's predictions in anchor order."""
+    """One model's predictions in anchor order; a Bins head's per-row distribution."""
+    from .hurdle import Bins
+
     output = model.predict(
         loader(model, path, fitted.seed, fitted.execution, predict=True),
         batch_size=fitted.execution.get("predict_batch", min(64, fitted.batch_size)),
@@ -1024,7 +1049,9 @@ def readout(fitted: Fitted, model: Any, path: Path, rows: int) -> np.ndarray:
         enable_progress_bar=False,
     )
     hurdle = None if fitted.history is None else fitted.history.hurdle
-    if hurdle is not None:
+    if isinstance(hurdle, Bins):
+        positions, values = hurdle.probabilities(output)
+    elif hurdle is not None:
         decoded = hurdle.postprocessor(model).run(output)
         positions = decoded["inputs"].struct.field("__row_position").to_numpy()
         values = decoded["estimate"].to_numpy()
