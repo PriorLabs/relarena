@@ -1390,6 +1390,15 @@ staged = [
 ]
 
 [[package]]
+name = "lark"
+version = "1.3.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/da/34/28fff3ab31ccff1fd4f6c7c7b0ceb2b6968d8ea4950663eadcb5720591a0/lark-1.3.1.tar.gz", hash = "sha256:b426a7a6d6d53189d318f2b6236ab5d6429eaf09259f1ca33eb716eed10d2905", size = 382732, upload-time = "2025-10-27T18:25:56.653Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/82/3d/14ce75ef66813643812f3093ab17e46d3a206942ce7376d31ec2d36229e7/lark-1.3.1-py3-none-any.whl", hash = "sha256:c629b661023a014c37da873b4ff58a817398d12635d3bbb2c5a03be7fe5d1e12", size = 113151, upload-time = "2025-10-27T18:25:54.882Z" },
+]
+
+[[package]]
 name = "lightgbm"
 version = "4.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3113,7 +3122,7 @@ requires-dist = [
     { name = "relarena-core", extras = ["dfs"], marker = "extra == 'rdblearn'", editable = "packages/relarena-core" },
     { name = "relational-transformer", marker = "extra == 'rt'", specifier = "==1.10.0" },
     { name = "relbench", specifier = "==2.1.2" },
-    { name = "relflow", extras = ["text"], marker = "python_full_version >= '3.12' and extra == 'relflow'", specifier = "==0.5.1" },
+    { name = "relflow", extras = ["text"], marker = "python_full_version >= '3.12' and extra == 'relflow'", specifier = "==0.6.0" },
     { name = "scikit-learn", specifier = ">=1.3" },
     { name = "sentence-transformers", marker = "extra == 'rdl'" },
     { name = "synthefy-nori", extras = ["text"], marker = "extra == 'nori-rel'", specifier = "==0.20.1" },
@@ -3272,11 +3281,12 @@ wheels = [
 
 [[package]]
 name = "relflow"
-version = "0.5.1"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anytree", marker = "python_full_version >= '3.12' or (extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda')" },
     { name = "beartype", marker = "python_full_version >= '3.12' or (extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda')" },
+    { name = "lark", marker = "python_full_version >= '3.12' or (extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda')" },
     { name = "lightning", marker = "python_full_version >= '3.12' or (extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda')" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda')" },
     { name = "polars", version = "2.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda')" },
@@ -3292,9 +3302,9 @@ dependencies = [
     { name = "typer", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda')" },
     { name = "typing-extensions", marker = "python_full_version >= '3.12' or (extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda')" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/05/7a/a68755dfb3a34e07337dddcf2ef86c3daa7b2c8da9c3ab4b1dfd8ef089dc/relflow-0.5.1.tar.gz", hash = "sha256:8118dc564e95e0f64cd65ff121b370f1ccfcbc45700f0be00f3f6f8abb2bd0ae", size = 328268, upload-time = "2026-11-18T17:44:39.293Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a4/d7/e5854bf5b5c04ad4fe2e84526c7dc0b43f2e12dc2219e957cba66a05f569/relflow-0.6.0.tar.gz", hash = "sha256:87ad8fe442928fc3fe6009e04f7d6b08cf152f00c4cde3c50f5bb7012ad00b73", size = 374483, upload-time = "2026-11-30T14:40:29.734Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/18/f5/364c09703fdf3cca301b1daa1bc0877f4bf89e42d80cc369b26d7a2129bd/relflow-0.5.1-py3-none-any.whl", hash = "sha256:70684f29a86aab70fad4fc6fa99cfb82a5354bc9891fd85748581f87fc3a0c7f", size = 328038, upload-time = "2026-11-18T17:44:37.731Z" },
+    { url = "https://files.pythonhosted.org/packages/17/63/58a50027d40243ca1447d69eed83c420a556b7d1609fc5ea8ae8a2f2fc47/relflow-0.6.0-py3-none-any.whl", hash = "sha256:fac2e9f14cc1e4eb1a7068932c3e1120f99313b8b34710abaa781f7709f559a8", size = 377785, upload-time = "2026-11-30T14:40:28.379Z" },
 ]
 
 [package.optional-dependencies]
