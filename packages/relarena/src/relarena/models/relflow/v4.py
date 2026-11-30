@@ -120,7 +120,14 @@ class History:
                 target_kind=structure.target_kind if schema_version >= 5 else "enum",
             )
             if task.task_type == TaskType.REGRESSION
-            and (schema_version < 6 or (ordinal_hurdle if structure.target_kind == "ordinal" else number_hurdle))
+            and (
+                schema_version < 6
+                or (
+                    ordinal_hurdle
+                    if structure.target_kind == "ordinal"
+                    else number_hurdle
+                )
+            )
             else None
         )
 

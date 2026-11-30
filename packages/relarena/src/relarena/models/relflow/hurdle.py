@@ -119,7 +119,12 @@ class Bins:
         candidates = target.struct.field("content").struct.field("topk").explode()
         shape = (len(output), len(self.amounts))
         ids = candidates.struct.field("value").cast(pl.Int64).to_numpy().reshape(shape)
-        mass = candidates.struct.field("probability").to_numpy().astype(np.float64).reshape(shape)
+        mass = (
+            candidates.struct.field("probability")
+            .to_numpy()
+            .astype(np.float64)
+            .reshape(shape)
+        )
         if not np.isfinite(mass).all() or (mass < 0).any():
             raise ValueError("The bins decoder returned invalid probabilities.")
         ordered = np.empty(shape, dtype=np.float64)

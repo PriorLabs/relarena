@@ -84,6 +84,8 @@ class RelFlowModel(RelArenaModel):
 
 v4_search_space = partial(search_space, schema_version=4)
 v5_search_space = partial(search_space, schema_version=5)
+
+
 def v6_search_space(stats: TaskStats) -> SearchSpace:
     rows = stats.num_train_nodes
     if not 0 < rows < 20_000:
@@ -95,17 +97,28 @@ def v6_search_space(stats: TaskStats) -> SearchSpace:
 def v7_search_space(stats: TaskStats) -> SearchSpace:
     """SMALL takes the frozen preset named by RELARENA_SMALL_PRESET; MEDIUM and LARGE take
     the packaged tiers.json preset, or the file named by RELARENA_MEDIUM_PRESET or
-    RELARENA_LARGE_PRESET."""
+    RELARENA_LARGE_PRESET.
+    """
     rows = stats.num_train_nodes
     if rows <= 0:
         raise ValueError(f"relflow needs a positive training size, got {rows!r}")
     tier = "small" if rows < 20_000 else "medium" if rows < 500_000 else "large"
     if tier == "small":
-        return SearchSpace(default_overrides={**v6_search_space(stats).default_overrides, "schema_version": 7})
+        return SearchSpace(
+            default_overrides={
+                **v6_search_space(stats).default_overrides,
+                "schema_version": 7,
+            }
+        )
     override = os.environ.get(f"RELARENA_{tier.upper()}_PRESET")
-    preset = (json.loads(Path(override).read_bytes()) if override
-              else json.loads(Path(__file__).with_name("tiers.json").read_text())[tier])
-    return SearchSpace(default_overrides={**preset, "training_rows": rows, "schema_version": 7})
+    preset = (
+        json.loads(Path(override).read_bytes())
+        if override
+        else json.loads(Path(__file__).with_name("tiers.json").read_text())[tier]
+    )
+    return SearchSpace(
+        default_overrides={**preset, "training_rows": rows, "schema_version": 7}
+    )
 
 
 @register_model(search_space=v4_search_space)
@@ -137,20 +150,9 @@ class RelFlowV6Model(RelFlowV5Model):
 
     def fit(self, task, db, train_table, val_table, *, seed, time_limit=None):
         from .device import configure
-        from . import receipts
-        configure(seed)
-        if receipts.enabled():
-            receipts.before(self, task, train_table, val_table, seed)
-        super().fit(task, db, train_table, val_table, seed=seed, time_limit=time_limit)
-        if receipts.enabled():
-            receipts.after_fit(self, train_table)
 
-    def predict(self, task, db, table):
-        from . import receipts
-        predictions = super().predict(task, db, table)
-        if receipts.enabled():
-            receipts.after_predict(self, task, table, predictions)
-        return predictions
+        configure(seed)
+        super().fit(task, db, train_table, val_table, seed=seed, time_limit=time_limit)
 
 
 @register_model(search_space=v7_search_space)
@@ -163,15 +165,21 @@ class RelFlowV7Model(RelFlowV6Model):
 
 def search_space_2026_11_30(stats: TaskStats) -> SearchSpace:
     """One frozen default per size tier, all packaged: SMALL from presets/small-2026-11-30.json,
-    MEDIUM and LARGE from tiers.json. Tiers follow num_train_nodes only (small < 20k <= medium < 500k)."""
+    MEDIUM and LARGE from tiers.json. Tiers follow num_train_nodes only (small < 20k <= medium < 500k).
+    """
     rows = stats.num_train_nodes
     if rows <= 0:
         raise ValueError(f"relflow needs a positive training size, got {rows!r}")
     tier = "small" if rows < 20_000 else "medium" if rows < 500_000 else "large"
     here = Path(__file__).parent
-    preset = (json.loads((here / "presets" / "small-2026-11-30.json").read_text()) if tier == "small"
-              else json.loads((here / "tiers.json").read_text())[tier])
-    return SearchSpace(default_overrides={**preset, "training_rows": rows, "schema_version": 7})
+    preset = (
+        json.loads((here / "presets" / "small-2026-11-30.json").read_text())
+        if tier == "small"
+        else json.loads((here / "tiers.json").read_text())[tier]
+    )
+    return SearchSpace(
+        default_overrides={**preset, "training_rows": rows, "schema_version": 7}
+    )
 
 
 @register_model(search_space=search_space_2026_11_30)

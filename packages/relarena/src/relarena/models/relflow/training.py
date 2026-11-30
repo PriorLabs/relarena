@@ -76,26 +76,52 @@ class Policy:
     def parse(cls, recipe: dict[str, Any]) -> Policy:
         stop = recipe.get("stop")
         if stop not in (None, "entropy", "holdout"):
-            raise ValueError(f"recipe stop must be null, 'entropy' or 'holdout', got {stop!r}.")
+            raise ValueError(
+                f"recipe stop must be null, 'entropy' or 'holdout', got {stop!r}."
+            )
         readout = recipe.get("readout", "last")
         if readout not in ("last", "average"):
-            raise ValueError(f"recipe readout must be 'last' or 'average', got {readout!r}.")
+            raise ValueError(
+                f"recipe readout must be 'last' or 'average', got {readout!r}."
+            )
         ratio = recipe.get("stop_ratio", 0.84)
-        if isinstance(ratio, bool) or not isinstance(ratio, (int, float)) or not 0 < ratio < 1:
+        if (
+            isinstance(ratio, bool)
+            or not isinstance(ratio, (int, float))
+            or not 0 < ratio < 1
+        ):
             raise ValueError(f"recipe stop_ratio must lie in (0, 1), got {ratio!r}.")
         holdout = recipe.get("holdout", 0.05)
-        if isinstance(holdout, bool) or not isinstance(holdout, (int, float)) or not 0 < holdout < 0.5:
+        if (
+            isinstance(holdout, bool)
+            or not isinstance(holdout, (int, float))
+            or not 0 < holdout < 0.5
+        ):
             raise ValueError(f"recipe holdout must lie in (0, 0.5), got {holdout!r}.")
         patience = recipe.get("patience", 8)
         if type(patience) is not int or patience < 1:
-            raise ValueError(f"recipe patience must be a positive integer, got {patience!r}.")
+            raise ValueError(
+                f"recipe patience must be a positive integer, got {patience!r}."
+            )
         every = recipe.get("validate_every")
         if every is not None and (type(every) is not int or every < 1):
-            raise ValueError(f"recipe validate_every must be a positive integer or null, got {every!r}.")
+            raise ValueError(
+                f"recipe validate_every must be a positive integer or null, got {every!r}."
+            )
         split = recipe.get("holdout_split", "entity")
         if split not in ("entity", "time"):
-            raise ValueError(f"recipe holdout_split must be 'entity' or 'time', got {split!r}.")
-        return cls(stop, float(ratio), readout == "average", float(holdout), patience, every, split)
+            raise ValueError(
+                f"recipe holdout_split must be 'entity' or 'time', got {split!r}."
+            )
+        return cls(
+            stop,
+            float(ratio),
+            readout == "average",
+            float(holdout),
+            patience,
+            every,
+            split,
+        )
 
 
 # Held-out anchors validated: below the floor the loss is too noisy to stop by; above the
@@ -151,8 +177,14 @@ class Snapshots(lit.Callback):
     evenly spaced snapshots: past the cap, every other one is dropped and the spacing doubles.
     """
 
-    def __init__(self, every: int, ema: Any | None, per_pass: int, offsets: tuple[int, ...] = (0,),
-                 cap: int | None = None):
+    def __init__(
+        self,
+        every: int,
+        ema: Any | None,
+        per_pass: int,
+        offsets: tuple[int, ...] = (0,),
+        cap: int | None = None,
+    ):
         self.every = every
         self.cap = cap
         self.offsets = offsets
@@ -170,11 +202,20 @@ class Snapshots(lit.Callback):
     def on_validation_end(self, trainer, pl_module):
         loss = trainer.callback_metrics.get("loss/validate")
         if isinstance(loss, torch.Tensor) and not trainer.sanity_checking:
-            self.validation.append({"step": int(trainer.global_step), "pass": trainer.global_step / self.per_pass,
-                                    "loss": float(loss)})
+            self.validation.append(
+                {
+                    "step": int(trainer.global_step),
+                    "pass": trainer.global_step / self.per_pass,
+                    "loss": float(loss),
+                }
+            )
 
     def on_train_start(self, trainer, pl_module):
-        self.frozen = {name for name, value in pl_module.named_parameters() if not value.requires_grad}
+        self.frozen = {
+            name
+            for name, value in pl_module.named_parameters()
+            if not value.requires_grad
+        }
 
     def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
         loss = outputs.get("loss") if isinstance(outputs, dict) else outputs
@@ -202,16 +243,33 @@ class Snapshots(lit.Callback):
         # Accumulated micro-batches share one optimizer step; keep one snapshot per step.
         if step == 0 or (self.telemetry and self.telemetry[-1]["step"] == step):
             return
-        record = {"snapshot": len(self.states) + 1, "step": step, "pass": step / self.per_pass,
-                  "train_loss": float(np.mean(self.losses)) if self.losses else None,
-                  "train_loss_last_tenth": float(np.mean(self.losses[-max(1, len(self.losses) // 10):]))
-                  if self.losses else None,
-                  "lr": float(trainer.optimizers[0].param_groups[0]["lr"]),
-                  "metrics": {k: float(v) for k, v in trainer.callback_metrics.items()
-                              if isinstance(v, torch.Tensor) and v.numel() == 1 and math.isfinite(float(v))}}
+        record = {
+            "snapshot": len(self.states) + 1,
+            "step": step,
+            "pass": step / self.per_pass,
+            "train_loss": float(np.mean(self.losses)) if self.losses else None,
+            "train_loss_last_tenth": float(
+                np.mean(self.losses[-max(1, len(self.losses) // 10) :])
+            )
+            if self.losses
+            else None,
+            "lr": float(trainer.optimizers[0].param_groups[0]["lr"]),
+            "metrics": {
+                k: float(v)
+                for k, v in trainer.callback_metrics.items()
+                if isinstance(v, torch.Tensor)
+                and v.numel() == 1
+                and math.isfinite(float(v))
+            },
+        }
         self.losses = []
-        state = {k: v.detach().to("cpu", copy=True) if isinstance(v, torch.Tensor) else copy.deepcopy(v)
-                 for k, v in pl_module.state_dict().items() if k not in self.frozen}
+        state = {
+            k: v.detach().to("cpu", copy=True)
+            if isinstance(v, torch.Tensor)
+            else copy.deepcopy(v)
+            for k, v in pl_module.state_dict().items()
+            if k not in self.frozen
+        }
         if self.ema is not None:
             gap = norm = 0.0
             live = dict(pl_module.named_parameters())
@@ -226,8 +284,12 @@ class Snapshots(lit.Callback):
             previous = self.states[-1]
             change = scale = 0.0
             for name, value in state.items():
-                if isinstance(value, torch.Tensor) and value.is_floating_point() and name in previous \
-                        and previous[name].shape == value.shape:
+                if (
+                    isinstance(value, torch.Tensor)
+                    and value.is_floating_point()
+                    and name in previous
+                    and previous[name].shape == value.shape
+                ):
                     change += float((value - previous[name]).float().pow(2).sum())
                     scale += float(previous[name].float().pow(2).sum())
             record["weight_change"] = (change / scale) ** 0.5 if scale else None
@@ -262,7 +324,10 @@ class Deadline(lit.Callback):
         else:
             start, first = self.mark
             done = trainer.global_step - first
-            stop = done > 0 and now + self.after(done * self.rows / (now - start)) >= self.deadline
+            stop = (
+                done > 0
+                and now + self.after(done * self.rows / (now - start)) >= self.deadline
+            )
         if stop:
             trainer.should_stop = True
             self.stopped = True
@@ -291,7 +356,9 @@ def capabilities(config: dict[str, Any]) -> int:
     if version == 1:
         return version
     if version == 7 and not hasattr(rf, "Index"):
-        raise RuntimeError("Schema V7 requires a relflow SDK with Index, such as 0.6.0.")
+        raise RuntimeError(
+            "Schema V7 requires a relflow SDK with Index, such as 0.6.0."
+        )
     if version >= 4:
         head = "Enum" if version == 4 else "Number"
         if any(
@@ -359,7 +426,9 @@ def schema(
     branch_cross = recipe.get("branch_cross", False)
     if type(root_cross) is not bool or type(branch_cross) is not bool:
         raise ValueError("root_cross and branch_cross must be booleans.")
-    if (root_cross or branch_cross) and "cross" not in getattr(rf.Branch, "model_fields", {}):
+    if (root_cross or branch_cross) and "cross" not in getattr(
+        rf.Branch, "model_fields", {}
+    ):
         raise RuntimeError("Field crossing requires a relflow SDK with Branch.cross.")
     if root_cross:
         model["cross"] = True
@@ -556,8 +625,9 @@ def concatenate(parts: list[Path], output: Path) -> int:
     return offset
 
 
-def holdout(frame: Any, task: EntityTask, fraction: float, seed: int,
-            split: str = "entity") -> tuple[np.ndarray, np.ndarray] | None:
+def holdout(
+    frame: Any, task: EntityTask, fraction: float, seed: int, split: str = "entity"
+) -> tuple[np.ndarray, np.ndarray] | None:
     """Anchors withheld from training and the subset validated, about ``fraction`` of all.
 
     "entity": test anchors are later rows of entities seen in training, so held-out rows
@@ -583,13 +653,20 @@ def holdout(frame: Any, task: EntityTask, fraction: float, seed: int,
         checked = held
         if held.sum() > HOLDOUT_ROWS[1]:
             checked = np.zeros(len(frame), dtype=bool)
-            checked[np.random.default_rng(seed).choice(np.flatnonzero(held), HOLDOUT_ROWS[1], replace=False)] = True
+            checked[
+                np.random.default_rng(seed).choice(
+                    np.flatnonzero(held), HOLDOUT_ROWS[1], replace=False
+                )
+            ] = True
         return held, checked
     if target > len(frame) // 4:
         return None
-    recent = np.argsort(times, kind="stable")[-4 * target:]
-    _, inverse, counts = np.unique(frame[task.entity_col].to_numpy()[recent], return_inverse=True,
-                                   return_counts=True)
+    recent = np.argsort(times, kind="stable")[-4 * target :]
+    _, inverse, counts = np.unique(
+        frame[task.entity_col].to_numpy()[recent],
+        return_inverse=True,
+        return_counts=True,
+    )
     order = np.random.default_rng(seed).permutation(len(counts))
     chosen = np.zeros(len(counts), dtype=bool)
     chosen[order[np.cumsum(counts[order]) <= target]] = True
@@ -601,10 +678,15 @@ def holdout(frame: Any, task: EntityTask, fraction: float, seed: int,
 def subset(path: Path, rows: np.ndarray, output: Path) -> None:
     """Write the given sorted row positions of a source as a trace source, renumbered in order."""
     source = pq.read_table(path)
-    picked = source.filter(pa.array(np.isin(source.column("__row_position").to_numpy(), rows)))
+    picked = source.filter(
+        pa.array(np.isin(source.column("__row_position").to_numpy(), rows))
+    )
     order = np.argsort(picked.column("__row_position").to_numpy())
-    picked = picked.take(order).set_column(picked.schema.get_field_index("__row_position"), "__row_position",
-                                           pa.array(np.arange(len(rows), dtype=np.int64)))
+    picked = picked.take(order).set_column(
+        picked.schema.get_field_index("__row_position"),
+        "__row_position",
+        pa.array(np.arange(len(rows), dtype=np.int64)),
+    )
     pq.write_table(picked, output)
 
 
@@ -623,11 +705,17 @@ def sizes(array: pa.Array | pa.ChunkedArray) -> np.ndarray:
         array = array.combine_chunks()
     kind = array.type
     if pa.types.is_list(kind) or pa.types.is_large_list(kind):
-        counts = pc.fill_null(pc.list_value_length(array), 0).to_numpy(zero_copy_only=False).astype(np.int64)
+        counts = (
+            pc.fill_null(pc.list_value_length(array), 0)
+            .to_numpy(zero_copy_only=False)
+            .astype(np.int64)
+        )
         child = pc.list_flatten(array)
         if len(child):
             parents = pc.list_parent_indices(array).to_numpy(zero_copy_only=False)
-            counts += np.bincount(parents, weights=sizes(child), minlength=len(array)).astype(np.int64)
+            counts += np.bincount(
+                parents, weights=sizes(child), minlength=len(array)
+            ).astype(np.int64)
         return counts
     if pa.types.is_struct(kind):
         total = np.zeros(len(array), dtype=np.int64)
@@ -662,7 +750,9 @@ def probe(
         table = table.append_column("__weight", pa.array(weight))
         heaviest = table if heaviest is None else pa.concat_tables([heaviest, table])
         if len(heaviest) > batch:
-            heaviest = heaviest.take(np.argsort(-heaviest["__weight"].to_numpy(), kind="stable")[:batch])
+            heaviest = heaviest.take(
+                np.argsort(-heaviest["__weight"].to_numpy(), kind="stable")[:batch]
+            )
     path = directory / "probe.parquet"
     pq.write_table(heaviest.drop_columns(["__weight"]), path)
     total = torch.cuda.get_device_properties(0).total_memory
@@ -673,7 +763,14 @@ def probe(
         model = rf.Model.from_yaml(schema_path, batch_size=micro)
         try:
             model.fit(
-                loader(model, path, seed, {**settings, "workers": 0}, predict=False, history=history),
+                loader(
+                    model,
+                    path,
+                    seed,
+                    {**settings, "workers": 0},
+                    predict=False,
+                    history=history,
+                ),
                 learning_rate=recipe["learning_rate"],
                 weight_decay=recipe["weight_decay"],
                 fused=True,
@@ -684,7 +781,7 @@ def probe(
                 accelerator="gpu",
                 devices=1,
                 precision=precision,
-                gradient_clip_val=recipe["gradient_clip_val"],
+                gradient_clip_val=recipe.get("gradient_clip_val", 0.25),
                 deterministic=False,
                 default_root_dir=str(directory / "probe"),
                 logger=False,
@@ -739,9 +836,13 @@ def fit(
     if settings.get("wall_hours") is not None:
         share = settings.get("inner_share", 0.5)
         if not 0 < share < 1:
-            raise ValueError(f"execution inner_share must lie in (0, 1), got {share!r}.")
+            raise ValueError(
+                f"execution inner_share must lie in (0, 1), got {share!r}."
+            )
         # An unidentified phase may be the scored refit, so it takes the refit's share.
-        limits.append(3600 * settings["wall_hours"] * (share if phase == "inner" else 1 - share))
+        limits.append(
+            3600 * settings["wall_hours"] * (share if phase == "inner" else 1 - share)
+        )
     budget = min(limits) if limits else None
     deadline = None if budget is None else started + budget
     recipe = config["recipe"]
@@ -770,7 +871,12 @@ def fit(
             from .v4 import History
 
             history = History.fit(
-                context, task, train_table, structure, phase, schema_version=version,
+                context,
+                task,
+                train_table,
+                structure,
+                phase,
+                schema_version=version,
                 ordinal_hurdle=config["recipe"].get("ordinal_hurdle", True),
                 number_hurdle=config["recipe"].get("number_hurdle", True),
                 bins=config["recipe"].get("bins"),
@@ -781,14 +887,20 @@ def fit(
         # anchors. The bounded loader shuffle preserves this bias in the EMA.
         # Their histories stay frozen at the validation boundary.
         stale = (frame[task.time_col] >= cutoff).to_numpy()
-        picked = holdout(frame, task, policy.holdout, seed, policy.split) if policy.stop == "holdout" else None
+        picked = (
+            holdout(frame, task, policy.holdout, seed, policy.split)
+            if policy.stop == "holdout"
+            else None
+        )
         if policy.stop == "holdout" and picked is None:
             raise ValueError(
                 f"relflow {policy.split} holdout early stopping needs at least {4 * HOLDOUT_ROWS[0]} training "
                 f"anchors spread over enough entities or timestamps, got {len(frame)} anchors at "
                 f"{frame[task.time_col].nunique()} timestamps; use passes without a holdout stop."
             )
-        held, checked = (np.zeros(len(frame), dtype=bool),) * 2 if picked is None else picked
+        held, checked = (
+            (np.zeros(len(frame), dtype=bool),) * 2 if picked is None else picked
+        )
         parts, holdouts, labels = [], [], []
         for name, period in (("fresh", ~stale), ("stale", stale)):
             if name == "stale" and history is None:
@@ -796,7 +908,10 @@ def fit(
             selected = frame.loc[period & ~held]
             if name == "fresh":
                 selected = selected.sample(frac=1, random_state=seed)
-            for kind, rows, sink in (("train", selected, parts), ("holdout", frame.loc[period & checked], holdouts)):
+            for kind, rows, sink in (
+                ("train", selected, parts),
+                ("holdout", frame.loc[period & checked], holdouts),
+            ):
                 if not len(rows):
                     continue
                 if kind == "holdout":
@@ -840,24 +955,33 @@ def fit(
     members = recipe.get("members", 1)
     if type(members) is not int or members < 1:
         raise ValueError(f"recipe members must be a positive integer, got {members!r}.")
-    floor = 1.0 if recipe["lr_floor_ratio"] is None else recipe["lr_floor_ratio"]
+    floor = 1.0 if recipe.get("lr_floor_ratio") is None else recipe["lr_floor_ratio"]
     per_pass = math.ceil(rows / batch_size)
     ceiling = recipe.get("max_steps")
     if ceiling is None:
         passes = recipe["passes"]
         # The entropy stop serves binary tasks; regression trains to its own pass count.
-        if task.task_type == TaskType.REGRESSION and recipe.get("regression_passes") is not None:
+        if (
+            task.task_type == TaskType.REGRESSION
+            and recipe.get("regression_passes") is not None
+        ):
             passes = recipe["regression_passes"]
             if type(passes) is not int or not 1 <= passes <= recipe["passes"]:
-                raise ValueError(f"recipe regression_passes must be an integer in [1, passes], got {passes!r}.")
+                raise ValueError(
+                    f"recipe regression_passes must be an integer in [1, passes], got {passes!r}."
+                )
         steps = per_pass * passes
         schedule_passes = recipe.get("schedule_passes", recipe["passes"])
         if type(schedule_passes) is not int or schedule_passes < recipe["passes"]:
-            raise ValueError(f"schedule_passes must be an integer >= passes, got {schedule_passes!r}.")
+            raise ValueError(
+                f"schedule_passes must be an integer >= passes, got {schedule_passes!r}."
+            )
         horizon = per_pass * schedule_passes
     else:
         if type(ceiling) is not int or ceiling < 1 or "passes" in recipe:
-            raise ValueError(f"recipe max_steps must be a positive integer replacing passes, got {ceiling!r}.")
+            raise ValueError(
+                f"recipe max_steps must be a positive integer replacing passes, got {ceiling!r}."
+            )
         steps = horizon = ceiling
     # Validate and snapshot every half pass, bounded so large tables still check in well
     # within an hour; half-pass traces let stopping rules be replayed after the fact.
@@ -868,8 +992,14 @@ def fit(
         every, offsets = interval, (0,)
     else:
         every = per_pass
-        offsets = tuple(sorted({round(j * per_pass / SNAPSHOTS_PER_PASS) % per_pass
-                                for j in range(1, SNAPSHOTS_PER_PASS + 1)}))
+        offsets = tuple(
+            sorted(
+                {
+                    round(j * per_pass / SNAPSHOTS_PER_PASS) % per_pass
+                    for j in range(1, SNAPSHOTS_PER_PASS + 1)
+                }
+            )
+        )
     if cuda and settings["workers"]:
         import resource
 
@@ -881,8 +1011,17 @@ def fit(
             resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
     micro = batch_size
     if cuda and settings.get("probe_batch"):
-        micro = probe(schema_path, directory / "train.parquet", directory, batch_size, recipe, settings,
-                      history, seed, precision)
+        micro = probe(
+            schema_path,
+            directory / "train.parquet",
+            directory,
+            batch_size,
+            recipe,
+            settings,
+            history,
+            seed,
+            precision,
+        )
     accumulate = batch_size // micro
     # Work left after the last member trains, for the time budget: preparing and reading
     # out roughly a validation period's worth of predictions, once per kept snapshot when
@@ -892,15 +1031,31 @@ def fit(
     margin = 0.0 if budget is None else max(120.0, 0.03 * budget)
 
     def after(rate: float, last: bool) -> float:
-        return predicted * sweeps * members / rate + predicted * prepare + margin if last else 0.0
+        return (
+            predicted * sweeps * members / rate + predicted * prepare + margin
+            if last
+            else 0.0
+        )
 
-    from .telemetry import Progress
-    from .receipts import enabled
-
-    threshold = recipe["gradient_clip_val"]
-    fitted = Fitted(None, structure, scratch, seed, accelerator, precision, batch_size, settings, {}, history,
-                    [], policy, [] if keep else None, [] if keep else None, [],
-                    np.concatenate(labels).astype(np.float64) if labels else None)
+    threshold = recipe.get("gradient_clip_val", 0.25)
+    fitted = Fitted(
+        None,
+        structure,
+        scratch,
+        seed,
+        accelerator,
+        precision,
+        batch_size,
+        settings,
+        {},
+        history,
+        [],
+        policy,
+        [] if keep else None,
+        [] if keep else None,
+        [],
+        np.concatenate(labels).astype(np.float64) if labels else None,
+    )
     observations, spent = [], 0.0
     # Members share the materialized inputs and differ only in their seed; member k
     # of base seed s trains exactly like a single-member fit with seed s + k.
@@ -909,43 +1064,94 @@ def fit(
         if deadline is not None and member and deadline - began < spent:
             break  # Another member would not finish; the members already trained make the ensemble.
         if deadline is not None and began >= deadline:
-            raise TimeoutError("relflow exhausted its fit budget before training began.")
+            raise TimeoutError(
+                "relflow exhausted its fit budget before training began."
+            )
         member_seed = seed + member
         lit.seed_everything(member_seed, workers=True)
-        share = None if deadline is None else time.monotonic() + (deadline - time.monotonic()) / (members - member)
-        measurement = controls.OptimizerMeasurements(horizon, recipe["learning_rate"], floor, threshold)
-        ema = rf.EMA(decay=recipe["ema_decay"]) if recipe["ema_decay"] is not None else None
-        snapshots = Snapshots(every, ema, per_pass, offsets, cap=TRACE_CAP if validate is not None else None) \
-            if keep else None
-        stopper = None if share is None else Deadline(share, batch_size, partial(after, last=member == members - 1))
-        saver = Resume(every, directory / f"resume-{member}.ckpt") if settings.get("resume") else None
+        share = (
+            None
+            if deadline is None
+            else time.monotonic() + (deadline - time.monotonic()) / (members - member)
+        )
+        measurement = controls.OptimizerMeasurements(
+            horizon, recipe["learning_rate"], floor, threshold
+        )
+        ema = (
+            rf.EMA(decay=recipe["ema_decay"])
+            if recipe["ema_decay"] is not None
+            else None
+        )
+        snapshots = (
+            Snapshots(
+                every,
+                ema,
+                per_pass,
+                offsets,
+                cap=TRACE_CAP if validate is not None else None,
+            )
+            if keep
+            else None
+        )
+        stopper = (
+            None
+            if share is None
+            else Deadline(share, batch_size, partial(after, last=member == members - 1))
+        )
+        saver = (
+            Resume(every, directory / f"resume-{member}.ckpt")
+            if settings.get("resume")
+            else None
+        )
         checkpoint = None
         while True:
             model = rf.Model.from_yaml(schema_path, batch_size=micro)
-            progress = Progress(schema_path, history, model, batch_size, steps, phase or "inner", recipe) \
-                if history is not None and enabled() and member == 0 and checkpoint is None else None
             # Holdout early stopping validates every `interval` optimizer steps (Lightning
             # counts micro-batches) and rolls back to the lowest validation loss at the end.
             validation = (
-                dict(early_stopping=True, rollback=True, patience=policy.patience,
-                     checkpoint_dir=directory / f"rollback-{member}", enable_checkpointing=True,
-                     val_check_interval=interval * accumulate, check_val_every_n_epoch=None)
+                dict(
+                    early_stopping=True,
+                    rollback=True,
+                    patience=policy.patience,
+                    checkpoint_dir=directory / f"rollback-{member}",
+                    enable_checkpointing=True,
+                    val_check_interval=interval * accumulate,
+                    check_val_every_n_epoch=None,
+                )
                 if validate is not None
-                else dict(early_stopping=False, rollback=False, enable_checkpointing=False, limit_val_batches=0)
+                else dict(
+                    early_stopping=False,
+                    rollback=False,
+                    enable_checkpointing=False,
+                    limit_val_batches=0,
+                )
             )
             try:
                 model.fit(
-                    loader(model, directory / "train.parquet", member_seed, settings, predict=False,
-                           history=history, validate=validate),
+                    loader(
+                        model,
+                        directory / "train.parquet",
+                        member_seed,
+                        settings,
+                        predict=False,
+                        history=history,
+                        validate=validate,
+                    ),
                     learning_rate=recipe["learning_rate"],
                     weight_decay=recipe["weight_decay"],
                     fused=cuda,
                     scheduler=controls.scheduler(horizon, floor),
-                    callbacks=[c for c in (measurement, progress, ema, snapshots, stopper, saver) if c is not None],
+                    callbacks=[
+                        c
+                        for c in (measurement, ema, snapshots, stopper, saver)
+                        if c is not None
+                    ],
                     **validation,
                     max_epochs=-1,
                     max_steps=steps,
-                    max_time=None if share is None else timedelta(seconds=max(share - time.monotonic(), 1.0)),
+                    max_time=None
+                    if share is None
+                    else timedelta(seconds=max(share - time.monotonic(), 1.0)),
                     accumulate_grad_batches=accumulate,
                     ckpt_path=checkpoint,
                     accelerator=accelerator,
@@ -977,32 +1183,54 @@ def fit(
                 snapshots.discard(saver.step if checkpoint is not None else 0)
             if checkpoint is None:
                 saver.step = 0
-                measurement = controls.OptimizerMeasurements(horizon, recipe["learning_rate"], floor, threshold)
+                measurement = controls.OptimizerMeasurements(
+                    horizon, recipe["learning_rate"], floor, threshold
+                )
         done = int(model.trainer.global_step)
         if done == 0:
-            raise TimeoutError("relflow exhausted its fit budget before the first optimizer step.")
+            raise TimeoutError(
+                "relflow exhausted its fit budget before the first optimizer step."
+            )
         observation = measurement.result(done)
-        observation.update(planned_steps=steps, truncated=done < steps, micro_batch=micro,
-                           accumulate_grad_batches=accumulate)
+        observation.update(
+            planned_steps=steps,
+            truncated=done < steps,
+            micro_batch=micro,
+            accumulate_grad_batches=accumulate,
+        )
         observations.append(observation)
-        if progress is not None:
-            progress.finish(observation)
         model.eval()
-        selection = {"steps": done, "planned_steps": steps, "deadline": bool(stopper and stopper.stopped),
-                     "micro_batch": micro, "accumulate_grad_batches": accumulate,
-                     "seconds": time.monotonic() - began}
+        selection = {
+            "steps": done,
+            "planned_steps": steps,
+            "deadline": bool(stopper and stopper.stopped),
+            "micro_batch": micro,
+            "accumulate_grad_batches": accumulate,
+            "seconds": time.monotonic() - began,
+        }
         if validate is not None:
             from lightning.pytorch.callbacks import EarlyStopping, ModelCheckpoint
 
-            early = next(c for c in model.trainer.callbacks if isinstance(c, EarlyStopping))
-            kept = next(c for c in model.trainer.callbacks if isinstance(c, ModelCheckpoint))
+            early = next(
+                c for c in model.trainer.callbacks if isinstance(c, EarlyStopping)
+            )
+            kept = next(
+                c for c in model.trainer.callbacks if isinstance(c, ModelCheckpoint)
+            )
             step = re.search(r"step-(\d+)", Path(kept.best_model_path).name)
-            selection.update(rule="holdout", split=policy.split, rows=held_out, withheld=int(held.sum()),
-                             validate_every=interval,
-                             validation=snapshots.validation if snapshots is not None else None,
-                             best_loss=None if kept.best_model_score is None else float(kept.best_model_score),
-                             best_step=None if step is None else int(step.group(1)),
-                             stopped_early=early.wait_count >= early.patience)
+            selection.update(
+                rule="holdout",
+                split=policy.split,
+                rows=held_out,
+                withheld=int(held.sum()),
+                validate_every=interval,
+                validation=snapshots.validation if snapshots is not None else None,
+                best_loss=None
+                if kept.best_model_score is None
+                else float(kept.best_model_score),
+                best_step=None if step is None else int(step.group(1)),
+                stopped_early=early.wait_count >= early.patience,
+            )
         fitted.members.append(model)
         fitted.selection.append(selection)
         if keep:
@@ -1014,10 +1242,14 @@ def fit(
     return fitted
 
 
-def sweep(fitted: Fitted, model: Any, states: list[dict[str, Any]], path: Path, rows: int) -> list[Any]:
+def sweep(
+    fitted: Fitted, model: Any, states: list[dict[str, Any]], path: Path, rows: int
+) -> list[Any]:
     """Read out every snapshot, then restore the model's current weights."""
-    current = {k: v.detach().clone() if isinstance(v, torch.Tensor) else copy.deepcopy(v)
-               for k, v in model.state_dict().items()}
+    current = {
+        k: v.detach().clone() if isinstance(v, torch.Tensor) else copy.deepcopy(v)
+        for k, v in model.state_dict().items()
+    }
     traced = []
     try:
         for state in states:
@@ -1066,28 +1298,56 @@ def predict(fitted: Fitted, task: EntityTask, db: Database, table: Table) -> np.
     # Entropy and averaging read out every snapshot; a trace exports the first member's.
     # Regression under an entropy policy keeps its final weights at regression_passes.
     binary = task.task_type == TaskType.BINARY_CLASSIFICATION
-    sweeping = (policy.stop == "entropy" and binary) or (policy.stop is None and policy.average)
+    sweeping = (policy.stop == "entropy" and binary) or (
+        policy.stop is None and policy.average
+    )
     readouts, traces, chosen = [], [], []
     sample = checked = held = None
     if policy.stop == "holdout" and fitted.snapshots and fitted.snapshots[0]:
         # Step-budgeted traces chart the test curve and the holdout curve the stop judged,
         # each on a fixed row sample read in-process, so stopping rules can be replayed on
         # holdout predictions and checked against test.
-        sample = np.sort(np.random.default_rng(0).choice(len(table), min(len(table), TRACE_ROWS), replace=False))
+        sample = np.sort(
+            np.random.default_rng(0).choice(
+                len(table), min(len(table), TRACE_ROWS), replace=False
+            )
+        )
         subset(path, sample, directory / "trace.parquet")
         if fitted.holdout_labels is not None:
             count = len(fitted.holdout_labels)
-            checked = np.sort(np.random.default_rng(0).choice(count, min(count, TRACE_ROWS), replace=False))
-            subset(directory / "holdout.parquet", checked, directory / "holdout-trace.parquet")
+            checked = np.sort(
+                np.random.default_rng(0).choice(
+                    count, min(count, TRACE_ROWS), replace=False
+                )
+            )
+            subset(
+                directory / "holdout.parquet",
+                checked,
+                directory / "holdout-trace.parquet",
+            )
     for index, member in enumerate(members):
         states = fitted.snapshots[index] if fitted.snapshots else []
         if sample is not None:
             inline = replace(fitted, execution={**fitted.execution, "workers": 0})
-            traced = sweep(inline, member, states, directory / "trace.parquet", len(sample)) if index == 0 else None
+            traced = (
+                sweep(inline, member, states, directory / "trace.parquet", len(sample))
+                if index == 0
+                else None
+            )
             if index == 0 and checked is not None:
-                held = sweep(inline, member, states, directory / "holdout-trace.parquet", len(checked))
+                held = sweep(
+                    inline,
+                    member,
+                    states,
+                    directory / "holdout-trace.parquet",
+                    len(checked),
+                )
         else:
-            traced = sweep(fitted, member, states, path, len(table)) if states and (sweeping or index == 0) else None
+            traced = (
+                sweep(fitted, member, states, path, len(table))
+                if states and (sweeping or index == 0)
+                else None
+            )
         traces.append(traced)
         if traced is None or not sweeping:
             readouts.append(readout(fitted, member, path, len(table)))
@@ -1096,15 +1356,30 @@ def predict(fitted: Fitted, task: EntityTask, db: Database, table: Table) -> np.
         k, record = len(traced) - 1, {}
         if policy.stop == "entropy":
             measured = entropies([values for values, _ in traced])
-            hits = [i for i, value in enumerate(measured) if value <= policy.ratio * measured[0]]
+            hits = [
+                i
+                for i, value in enumerate(measured)
+                if value <= policy.ratio * measured[0]
+            ]
             k = hits[0] if hits else k
             record = {"rule": "entropy", "ratio": policy.ratio, "entropy": measured}
-        window = traced[:k + 1] if policy.average else traced[k:k + 1]
-        readouts.append((
-            np.mean([values for values, _ in window], axis=0),
-            None if window[0][1] is None else np.mean([p for _, p in window], axis=0),
-        ))
-        chosen.append({**record, "snapshot": k + 1, "average": policy.average, "snapshots": len(traced)})
+        window = traced[: k + 1] if policy.average else traced[k : k + 1]
+        readouts.append(
+            (
+                np.mean([values for values, _ in window], axis=0),
+                None
+                if window[0][1] is None
+                else np.mean([p for _, p in window], axis=0),
+            )
+        )
+        chosen.append(
+            {
+                **record,
+                "snapshot": k + 1,
+                "average": policy.average,
+                "snapshots": len(traced),
+            }
+        )
     export = os.environ.get("RELFLOW_EXPORT_DIR")
     if fitted.history is not None and isinstance(fitted.history.hurdle, Bins):
         # Average the members' distributions, then read out the mixture median.
@@ -1131,15 +1406,34 @@ def predict(fitted: Fitted, task: EntityTask, db: Database, table: Table) -> np.
         raise RuntimeError("relflow predictions must be finite.")
     if export:
         if traces and traces[0]:
-            np.save(Path(export) / "passes.npy", np.stack([v for v, _ in traces[0]]), allow_pickle=False)
+            np.save(
+                Path(export) / "passes.npy",
+                np.stack([v for v, _ in traces[0]]),
+                allow_pickle=False,
+            )
             if sample is not None:
                 np.save(Path(export) / "trace_rows.npy", sample, allow_pickle=False)
             if held is not None:
-                np.save(Path(export) / "holdout_passes.npy", np.stack([v for v, _ in held]), allow_pickle=False)
-                np.save(Path(export) / "holdout_labels.npy", fitted.holdout_labels[checked], allow_pickle=False)
-            (Path(export) / "telemetry.json").write_text(json.dumps(fitted.telemetry[0], allow_nan=True))
-        selection = [{**(fit or {}), **(pick or {})} for fit, pick in zip(fitted.selection or [{}] * len(members), chosen)]
-        (Path(export) / "selection.json").write_text(json.dumps(selection, allow_nan=True))
+                np.save(
+                    Path(export) / "holdout_passes.npy",
+                    np.stack([v for v, _ in held]),
+                    allow_pickle=False,
+                )
+                np.save(
+                    Path(export) / "holdout_labels.npy",
+                    fitted.holdout_labels[checked],
+                    allow_pickle=False,
+                )
+            (Path(export) / "telemetry.json").write_text(
+                json.dumps(fitted.telemetry[0], allow_nan=True)
+            )
+        selection = [
+            {**(fit or {}), **(pick or {})}
+            for fit, pick in zip(fitted.selection or [{}] * len(members), chosen)
+        ]
+        (Path(export) / "selection.json").write_text(
+            json.dumps(selection, allow_nan=True)
+        )
     return values
 
 
