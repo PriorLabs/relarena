@@ -107,7 +107,7 @@ The complete settings live in
 
 - **SMALL** snapshots twice per pass for up to 12 passes. For binary tasks,
   prediction finds the first snapshot k whose mean predictive entropy on the
-  predicted rows falls to 0.84 of the first snapshot's, then averages snapshots
+  predicted rows falls to 0.8 of the first snapshot's, then averages snapshots
   1..k. This rule reads no labels. Regression trains for 5 passes and keeps its
   final weights.
 - **MEDIUM and LARGE** withhold about 5% of training anchors, bounded to

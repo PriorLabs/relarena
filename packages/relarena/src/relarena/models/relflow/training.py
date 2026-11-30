@@ -99,7 +99,7 @@ class Policy:
 
 
 # The entropy stop's threshold, as a share of the first snapshot's mean entropy.
-ENTROPY_RATIO = 0.84
+ENTROPY_RATIO = 0.8
 # Held-out anchors validated: below the floor the loss is too noisy to stop by; above
 # the cap, each validation costs more than it resolves. At most a quarter of anchors.
 HOLDOUT_ROWS = (1000, 20_000)
