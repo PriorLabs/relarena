@@ -52,6 +52,9 @@ def test__space__small__one_entropy_stop_for_every_task() -> None:
     assert recipe["bins"] == 48
 
 
+@pytest.mark.skipif(
+    importlib.util.find_spec("relflow") is None, reason="Needs relflow extra"
+)
 def test__entropies__binary_and_binned__mean_per_row_entropy() -> None:
     from relarena.models.relflow.training import entropies
 
