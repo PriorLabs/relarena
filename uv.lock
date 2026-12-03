@@ -3127,8 +3127,8 @@ requires-dist = [
     { name = "sentence-transformers", marker = "extra == 'rdl'" },
     { name = "synthefy-nori", extras = ["text"], marker = "extra == 'nori-rel'", specifier = "==0.20.1" },
     { name = "tabpfn", marker = "extra == 'rdblearn'", specifier = ">=9.1" },
-    { name = "tabpfn-rel", extras = ["api"], marker = "extra == 'tabpfn-rel-api'", specifier = ">=0.0.5" },
-    { name = "tabpfn-rel", extras = ["local"], marker = "extra == 'tabpfn-rel-local'", specifier = ">=0.0.5" },
+    { name = "tabpfn-rel", extras = ["api"], marker = "extra == 'tabpfn-rel-api'", specifier = ">=0.0.7" },
+    { name = "tabpfn-rel", extras = ["local"], marker = "extra == 'tabpfn-rel-local'", specifier = ">=0.0.7" },
     { name = "torch" },
     { name = "torch-geometric", marker = "extra == 'rdl'", specifier = ">=2.5" },
 ]
@@ -3217,7 +3217,7 @@ dev = [
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "ruff", specifier = "==0.15.13" },
     { name = "setuptools", specifier = "<82" },
-    { name = "tabpfn-rel", specifier = ">=0.0.5" },
+    { name = "tabpfn-rel", specifier = ">=0.0.7" },
 ]
 kurversc = [
     { name = "graphreduce", specifier = "==1.10.18" },
@@ -3887,7 +3887,7 @@ wheels = [
 
 [[package]]
 name = "tabpfn-client"
-version = "0.6.1"
+version = "0.11.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "backoff" },
@@ -3907,9 +3907,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "xxhash" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b9/c0/df9cc8322cd72da6cec64e8208e6d4a5ad382d0a34df02cd044a035fecf6/tabpfn_client-0.6.1.tar.gz", hash = "sha256:682b96888809372651eff86f2b34ec96a4f38be1ff1cbea8ef9c2921e2df566d", size = 297863, upload-time = "2026-09-28T12:40:39.995Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d6/00/c5081c0ee825454a6a0356d6f6a74f0c176508b82791634f3de9b981d530/tabpfn_client-0.11.3.tar.gz", hash = "sha256:e27fc367eee5eaaa11445473a8d98a91a3263290be3791d8ae63bb24641f2007", size = 464884, upload-time = "2026-12-03T15:37:56.088Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/03/8b/574d92d54d133bd3b1146f9cb899702901914a2a96bd58a4d242b7b61ea7/tabpfn_client-0.6.1-py3-none-any.whl", hash = "sha256:40c49a5f06ab7b9f4e9c697433d8fc0fefba8bcf18971d372d9a2737ccda8133", size = 84751, upload-time = "2026-09-28T12:40:38.509Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/d6/14412904152449e52ab39d3734bd7f9c8c9d8b5fc62018e426feecf7f8ba/tabpfn_client-0.11.3-py3-none-any.whl", hash = "sha256:047642e5ba42954e1e10f92c9fee9f9b639564dde5eb8eec75f3078a35f2b35a", size = 155861, upload-time = "2026-12-03T15:37:54.642Z" },
 ]
 
 [[package]]
@@ -3956,7 +3956,7 @@ wheels = [
 
 [[package]]
 name = "tabpfn-rel"
-version = "0.0.5"
+version = "0.0.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-8-relarena-kurversc' or extra == 'group-18-relarena-workspace-kurversc' or (extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda')" },
@@ -3966,9 +3966,9 @@ dependencies = [
     { name = "relarena-core" },
     { name = "relbench" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2d/19/862cee2ec378bb3d98fdadcc86671db4ead21df58000f605094733fe1b05/tabpfn_rel-0.0.5.tar.gz", hash = "sha256:5a8237411dd21fec200e0ff41706ffad41c2b1de9a8a237907e9b92a307cd8a7", size = 21013, upload-time = "2026-09-29T11:36:42.216Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/86/8f82b85f67ac076061fba4c26ccb74fc176a3d6cfeca7bd2f30882e104ec/tabpfn_rel-0.0.7.tar.gz", hash = "sha256:3ceb88cd70995cf9833ceee026b9f8a2fbe17a7504fd59737710c895b4de280d", size = 21623, upload-time = "2026-12-03T16:34:06.994Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1b/af/f86217160c4812e3f9180bed599e0920c30c53b925d19852fa0d3f8ee0b3/tabpfn_rel-0.0.5-py3-none-any.whl", hash = "sha256:f4059cdef2d630e87c456546fb156756998eccf7ff96941f1182584ac006e164", size = 24610, upload-time = "2026-09-29T11:36:41.13Z" },
+    { url = "https://files.pythonhosted.org/packages/b1/cc/2d23497fc21701ec728f3a0f4ba33b2932165a0edba8937b0a7ae1ab8c29/tabpfn_rel-0.0.7-py3-none-any.whl", hash = "sha256:5953c9e8a7b35b89ccde78d0730344af9b0ec173097dd45768a3a52c8806092a", size = 25354, upload-time = "2026-12-03T16:34:06.087Z" },
 ]
 
 [package.optional-dependencies]

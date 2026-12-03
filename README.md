@@ -71,20 +71,21 @@ they do not measure variation across training seeds. The plots and tables show t
 
 | Rank | Method | Kind | Elo | 95% bootstrap interval |
 |---:|---|---|---:|---:|
-| 1 | relflow-latest | Model | 2009.5 | 1905.3–2173.7 |
-| 2 | tabpfn-rel-client-latest | Model | 1973.8 | 1906.3–2083.5 |
-| 3 | tabpfn-rel-local-latest | Model | 1928.4 | 1866.8–2014.7 |
-| 4 | relflow-2026-11-04 | Model | 1878.6 | 1770.3–2014.2 |
-| 5 | tabpfn-rel-client-2026-08-15 | Model | 1817.4 | 1757.5–1899.9 |
-| 6 | nori-rel | Model | 1779.2 | 1698.2–1884.5 |
-| 7 | tabpfn-rel-local-2026-08-15 | Model | 1721.0 | 1619.3–1812.9 |
-| 8 | graphsage | Model | 1669.5 | 1563.3–1756.6 |
-| 9 | relgt | Model | 1586.4 | 1469.8–1700.7 |
-| 10 | rdblearn | Model | 1543.6 | 1444.5–1619.0 |
-| 11 | relgnn-es | Model | 1534.0 | 1426.7–1643.7 |
-| 12 | lightgbm | Model | 1367.1 | 1198.3–1509.1 |
-| 13 | constant-per-entity | Model | 1267.4 | 1089.6–1409.6 |
-| 14 | constant-global | Model | 1000.0 | 848.7–1065.2 |
+| 1 | tabpfn-rel-client-latest | Model | 2061.9 | 1953.5–2228.3 |
+| 2 | relflow-latest | Model | 1996.9 | 1902.6–2136.6 |
+| 3 | tabpfn-rel-client-2026-09-28 | Model | 1957.9 | 1895.9–2057.4 |
+| 4 | tabpfn-rel-local-latest | Model | 1910.6 | 1852.7–1990.9 |
+| 5 | relflow-2026-11-04 | Model | 1862.5 | 1763.8–1993.2 |
+| 6 | tabpfn-rel-client-2026-08-15 | Model | 1806.5 | 1746.1–1889.6 |
+| 7 | nori-rel | Model | 1774.2 | 1695.3–1885.1 |
+| 8 | tabpfn-rel-local-2026-08-15 | Model | 1716.4 | 1617.0–1805.2 |
+| 9 | graphsage | Model | 1670.9 | 1561.1–1766.6 |
+| 10 | relgt | Model | 1584.9 | 1462.2–1697.4 |
+| 11 | rdblearn | Model | 1540.0 | 1437.2–1621.0 |
+| 12 | relgnn-es | Model | 1538.2 | 1416.1–1658.1 |
+| 13 | lightgbm | Model | 1368.6 | 1183.8–1521.1 |
+| 14 | constant-per-entity | Model | 1271.4 | 1085.2–1419.2 |
+| 15 | constant-global | Model | 1000.0 | 844.9–1065.3 |
 
 </details>
 
@@ -93,24 +94,25 @@ they do not measure variation across training seeds. The plots and tables show t
 
 | Rank | Method | Kind | Elo | 95% bootstrap interval |
 |---:|---|---|---:|---:|
-| 1 | relflow-latest | Model | 1999.9 | 1911.6–2129.6 |
-| 2 | tabpfn-rel-client-latest | Model | 1927.3 | 1859.8–2026.2 |
-| 3 | kurversc-latest | System | 1910.6 | 1835.8–2033.2 |
-| 4 | tabpfn-rel-local-latest | Model | 1889.0 | 1824.8–1969.9 |
-| 5 | relflow-2026-11-04 | Model | 1855.2 | 1777.7–1968.7 |
-| 6 | rt-j | System | 1842.5 | 1721.6–1984.3 |
-| 7 | tabpfn-rel-client-2026-08-15 | Model | 1797.8 | 1733.4–1884.1 |
-| 8 | rt-plurel | System | 1785.5 | 1695.7–1882.5 |
-| 9 | kurversc-2026-09-03 | System | 1773.3 | 1704.9–1849.9 |
-| 10 | nori-rel | Model | 1744.1 | 1662.3–1862.9 |
-| 11 | tabpfn-rel-local-2026-08-15 | Model | 1707.4 | 1603.7–1784.7 |
-| 12 | graphsage | Model | 1652.2 | 1542.0–1738.7 |
-| 13 | relgt | Model | 1562.2 | 1421.3–1666.1 |
-| 14 | rdblearn | Model | 1540.4 | 1427.4–1627.5 |
-| 15 | relgnn-es | Model | 1533.0 | 1432.9–1650.7 |
-| 16 | lightgbm | Model | 1367.7 | 1164.6–1520.2 |
-| 17 | constant-per-entity | Model | 1268.9 | 1077.0–1411.0 |
-| 18 | constant-global | Model | 1000.0 | 836.9–1073.3 |
+| 1 | tabpfn-rel-client-latest | Model | 2031.0 | 1926.8–2185.9 |
+| 2 | relflow-latest | Model | 1990.7 | 1904.3–2117.5 |
+| 3 | tabpfn-rel-client-2026-09-28 | Model | 1919.1 | 1852.6–2008.0 |
+| 4 | kurversc-latest | System | 1903.7 | 1830.1–2021.3 |
+| 5 | tabpfn-rel-local-latest | Model | 1878.7 | 1817.1–1956.2 |
+| 6 | relflow-2026-11-04 | Model | 1844.9 | 1770.7–1954.9 |
+| 7 | rt-j | System | 1842.5 | 1723.0–1983.4 |
+| 8 | tabpfn-rel-client-2026-08-15 | Model | 1790.8 | 1725.3–1874.9 |
+| 9 | rt-plurel | System | 1783.9 | 1700.2–1880.9 |
+| 10 | kurversc-2026-09-03 | System | 1769.9 | 1699.4–1852.6 |
+| 11 | nori-rel | Model | 1742.1 | 1661.1–1862.3 |
+| 12 | tabpfn-rel-local-2026-08-15 | Model | 1704.6 | 1599.2–1782.5 |
+| 13 | graphsage | Model | 1654.0 | 1537.6–1746.1 |
+| 14 | relgt | Model | 1561.8 | 1417.3–1668.1 |
+| 15 | rdblearn | Model | 1537.8 | 1421.9–1627.3 |
+| 16 | relgnn-es | Model | 1536.4 | 1425.6–1661.6 |
+| 17 | lightgbm | Model | 1368.9 | 1161.1–1528.6 |
+| 18 | constant-per-entity | Model | 1272.2 | 1072.2–1418.3 |
+| 19 | constant-global | Model | 1000.0 | 835.3–1068.3 |
 
 </details>
 

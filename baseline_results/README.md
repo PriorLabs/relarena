@@ -84,6 +84,15 @@ The local runs used TabPFN 9.0.0, tabpfn-extensions 0.6.3, and checkpoint
 `tabpfn-v3.5-20260909.safetensors` (SHA-256
 `ece4d67eadfea42eb0e610df5189bea60cb7f31073d81e9c7a019b76eacf0be3`).
 
+## TabPFN-4 API submission
+
+`tabpfn-rel-client-2026-12-01` covers all 21 entity tasks at seed 0 with one
+default configuration. It is the `tabpfn-rel-client-2026-09-28` recipe above
+with the hosted `v4_default` model and four estimators instead of eight. It
+ran with tabpfn-rel 0.0.7 and tabpfn-client 0.11.2 and read the same DFS cache
+as the TabPFN 3.5 submissions. All 21 tasks ran within the production API's
+limits.
+
 ## Nori-Rel
 
 `nori-rel` covers all 21 entity tasks at seed 0 with its single default
