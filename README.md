@@ -71,19 +71,20 @@ they do not measure variation across training seeds. The plots and tables show t
 
 | Rank | Method | Kind | Elo | 95% bootstrap interval |
 |---:|---|---|---:|---:|
-| 1 | tabpfn-rel-client-latest | Model | 1979.4 | 1905.1–2096.6 |
-| 2 | tabpfn-rel-local-latest | Model | 1932.0 | 1865.0–2028.8 |
-| 3 | relflow-latest | Model | 1897.1 | 1776.1–2041.9 |
-| 4 | tabpfn-rel-client-2026-08-15 | Model | 1816.8 | 1758.0–1896.8 |
-| 5 | nori-rel | Model | 1778.9 | 1705.0–1881.9 |
-| 6 | tabpfn-rel-local-2026-08-15 | Model | 1716.4 | 1621.0–1814.8 |
-| 7 | graphsage | Model | 1676.4 | 1562.4–1768.1 |
-| 8 | relgt | Model | 1585.5 | 1477.0–1699.0 |
-| 9 | rdblearn | Model | 1540.9 | 1454.7–1616.4 |
-| 10 | relgnn-es | Model | 1527.0 | 1434.1–1625.0 |
-| 11 | lightgbm | Model | 1363.9 | 1205.4–1494.6 |
-| 12 | constant-per-entity | Model | 1268.2 | 1093.2–1412.1 |
-| 13 | constant-global | Model | 1000.0 | 851.7–1066.2 |
+| 1 | relflow-latest | Model | 2009.5 | 1905.3–2173.7 |
+| 2 | tabpfn-rel-client-latest | Model | 1973.8 | 1906.3–2083.5 |
+| 3 | tabpfn-rel-local-latest | Model | 1928.4 | 1866.8–2014.7 |
+| 4 | relflow-2026-11-04 | Model | 1878.6 | 1770.3–2014.2 |
+| 5 | tabpfn-rel-client-2026-08-15 | Model | 1817.4 | 1757.5–1899.9 |
+| 6 | nori-rel | Model | 1779.2 | 1698.2–1884.5 |
+| 7 | tabpfn-rel-local-2026-08-15 | Model | 1721.0 | 1619.3–1812.9 |
+| 8 | graphsage | Model | 1669.5 | 1563.3–1756.6 |
+| 9 | relgt | Model | 1586.4 | 1469.8–1700.7 |
+| 10 | rdblearn | Model | 1543.6 | 1444.5–1619.0 |
+| 11 | relgnn-es | Model | 1534.0 | 1426.7–1643.7 |
+| 12 | lightgbm | Model | 1367.1 | 1198.3–1509.1 |
+| 13 | constant-per-entity | Model | 1267.4 | 1089.6–1409.6 |
+| 14 | constant-global | Model | 1000.0 | 848.7–1065.2 |
 
 </details>
 
@@ -92,23 +93,24 @@ they do not measure variation across training seeds. The plots and tables show t
 
 | Rank | Method | Kind | Elo | 95% bootstrap interval |
 |---:|---|---|---:|---:|
-| 1 | tabpfn-rel-client-latest | Model | 1926.2 | 1863.7–2024.9 |
-| 2 | kurversc-latest | System | 1917.1 | 1838.8–2050.1 |
-| 3 | tabpfn-rel-local-latest | Model | 1887.8 | 1826.2–1974.1 |
-| 4 | relflow-latest | Model | 1865.3 | 1781.3–1984.4 |
-| 5 | rt-j | System | 1843.4 | 1724.8–1993.3 |
-| 6 | tabpfn-rel-client-2026-08-15 | Model | 1795.8 | 1734.5–1882.5 |
-| 7 | rt-plurel | System | 1788.0 | 1692.7–1887.5 |
-| 8 | kurversc-2026-09-03 | System | 1775.1 | 1706.3–1847.7 |
-| 9 | nori-rel | Model | 1741.8 | 1665.9–1858.7 |
-| 10 | tabpfn-rel-local-2026-08-15 | Model | 1703.2 | 1605.8–1775.3 |
-| 11 | graphsage | Model | 1656.3 | 1547.4–1743.4 |
-| 12 | relgt | Model | 1560.7 | 1426.6–1662.1 |
-| 13 | rdblearn | Model | 1538.3 | 1436.0–1619.8 |
-| 14 | relgnn-es | Model | 1527.6 | 1431.5–1637.6 |
-| 15 | lightgbm | Model | 1365.1 | 1166.3–1509.6 |
-| 16 | constant-per-entity | Model | 1270.0 | 1079.3–1417.1 |
-| 17 | constant-global | Model | 1000.0 | 836.8–1076.4 |
+| 1 | relflow-latest | Model | 1999.9 | 1911.6–2129.6 |
+| 2 | tabpfn-rel-client-latest | Model | 1927.3 | 1859.8–2026.2 |
+| 3 | kurversc-latest | System | 1910.6 | 1835.8–2033.2 |
+| 4 | tabpfn-rel-local-latest | Model | 1889.0 | 1824.8–1969.9 |
+| 5 | relflow-2026-11-04 | Model | 1855.2 | 1777.7–1968.7 |
+| 6 | rt-j | System | 1842.5 | 1721.6–1984.3 |
+| 7 | tabpfn-rel-client-2026-08-15 | Model | 1797.8 | 1733.4–1884.1 |
+| 8 | rt-plurel | System | 1785.5 | 1695.7–1882.5 |
+| 9 | kurversc-2026-09-03 | System | 1773.3 | 1704.9–1849.9 |
+| 10 | nori-rel | Model | 1744.1 | 1662.3–1862.9 |
+| 11 | tabpfn-rel-local-2026-08-15 | Model | 1707.4 | 1603.7–1784.7 |
+| 12 | graphsage | Model | 1652.2 | 1542.0–1738.7 |
+| 13 | relgt | Model | 1562.2 | 1421.3–1666.1 |
+| 14 | rdblearn | Model | 1540.4 | 1427.4–1627.5 |
+| 15 | relgnn-es | Model | 1533.0 | 1432.9–1650.7 |
+| 16 | lightgbm | Model | 1367.7 | 1164.6–1520.2 |
+| 17 | constant-per-entity | Model | 1268.9 | 1077.0–1411.0 |
+| 18 | constant-global | Model | 1000.0 | 836.9–1073.3 |
 
 </details>
 
