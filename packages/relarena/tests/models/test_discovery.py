@@ -17,6 +17,7 @@ _BASELINES = {
     "lightgbm",
     "nori-rel",
     "rdblearn",
+    "rdblearn-2026-12-04",
     "relgnn",
     "relgnn-es",
     "relgt",
