@@ -9,7 +9,6 @@ from scipy.sparse import csr_matrix, hstack
 from sklearn.decomposition import TruncatedSVD
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression, Ridge
-from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import normalize
 
 from .history import numbers, take
@@ -83,6 +82,8 @@ def linear_predictions(
 ) -> np.ndarray:
     """Predict outcomes from penalized linear models of study text."""
     if binary:
+        if np.unique(y).size == 1:
+            return np.full(Xq.shape[0], y[0], dtype=float)
         m = LogisticRegression(C=2.0, max_iter=150, random_state=0)
         m.fit(X, y)
         return m.predict_proba(Xq)[:, 1]
@@ -123,11 +124,12 @@ def text_pair(
     db: dict[str, pd.DataFrame],
     task: EntityTask,
     train_ids: np.ndarray,
+    train_dates: pd.Series,
     y: np.ndarray,
     query_ids: np.ndarray,
     seed: int,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Construct out-of-fold training and pointwise query representations."""
+    """Fit historical text features with labels mature by each fitting anchor."""
     docs = study_docs(db)
     ids = np.r_[train_ids, query_ids]
     xx = vectorize(docs, train_ids, ids)
@@ -143,8 +145,14 @@ def text_pair(
         if binary
         else [target, np.log1p(y / en * 1000), np.log1p(y / np.sqrt(en))]
     )
-    out = np.zeros((len(y), len(ys) * 5), dtype="float32")
+    out = np.full((len(y), len(ys) * 5), np.nan, dtype="float32")
     outq = np.zeros((len(query_ids), out.shape[1]), dtype="float32")
+    dates = pd.DatetimeIndex(train_dates)
+    maturity = dates + task.timedelta
+    folds = [
+        (np.flatnonzero(maturity <= anchor), np.flatnonzero(dates == anchor))
+        for anchor in dates.unique().sort_values()
+    ]
     for i, yy in enumerate(ys):
 
         def fit_predict(ix: np.ndarray, A: csr_matrix) -> np.ndarray:
@@ -152,8 +160,9 @@ def text_pair(
             kn = knn_values(X[ix], yy[ix], A)
             return np.column_stack([lin, kn])
 
-        for fit, valid in GroupKFold(n_splits=5).split(X, y, train_ids):
-            out[valid, 5 * i : 5 * (i + 1)] = fit_predict(fit, X[valid])
+        for fit, valid in folds:
+            if len(fit):
+                out[valid, 5 * i : 5 * (i + 1)] = fit_predict(fit, X[valid])
         outq[:, 5 * i : 5 * (i + 1)] = fit_predict(np.arange(len(y)), Q)
     dims = 48
     svd = TruncatedSVD(n_components=dims, random_state=seed, n_iter=5)

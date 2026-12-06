@@ -14,8 +14,6 @@ if TYPE_CHECKING:
 
 import gc
 
-from lightgbm import LGBMClassifier
-
 from .backend import predict_blocks
 from .estimators import scales, select_features
 
@@ -65,6 +63,7 @@ def hurdle_predict(
 ) -> np.ndarray:
     """Estimate the median of a target with a point mass and a positive tail."""
     import torch
+    from lightgbm import LGBMClassifier
 
     unit = name in ("item-ltv", "item-sales", "study-adverse")
     ut = scales(ds, name, xt) if unit else 1

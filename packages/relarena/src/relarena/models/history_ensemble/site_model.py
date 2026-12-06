@@ -64,7 +64,22 @@ def site_candidates(
     t = pd.Timestamp(cutoff).value // 10**9
     eligible = np.flatnonzero(fore.has_site & (fore.start <= t) & (fore.finish > t))
     past = np.flatnonzero(fore.has_site & (fore.report <= t))
-    haz, gb = fore.fit_models(t)
+    mature = train[train[task.time_col] + task.timedelta <= cutoff]
+    stats = (
+        mature.groupby(task.entity_col)[task.target_col]
+        .agg(["sum", "count"])
+        .reindex(np.arange(fore.W["facilities"].shape[1]), fill_value=0)
+    )
+    siteprior = (stats["sum"].to_numpy() + 2) / (stats["count"].to_numpy() + 5)
+    models = fore.fit_models(t) if len(eligible) and len(past) else None
+    if models is None or np.unique(fore.success[past]).size < 2:
+        return {
+            f"study_{label}_{beta}_{bias}": siteprior.astype("float32")
+            for label in ("tfm", "siteweight", "blend")
+            for beta in (0.65, 1.3)
+            for bias in (-0.20, 0.0, 0.20)
+        }
+    haz, gb = models
     feat = fore.features(eligible, t)
     h = haz.predict_proba(feat)[:, 1].clip(0.00005, 0.95)
     prior = gb.predict_proba(feat)[:, 1].clip(0.005, 0.995)
@@ -118,16 +133,6 @@ def site_candidates(
         "pfnlarge",
         seed + 1,
     )
-    # Eligible site targets provide a prior where future starts or unlinked studies are
-    # relevant.
-    tdata = train[[task.entity_col, task.target_col, task.time_col]].copy()
-    tdata = tdata[tdata[task.time_col] + task.timedelta <= cutoff]
-    tg = (
-        tdata.groupby(task.entity_col)[task.target_col]
-        .agg(["sum", "count"])
-        .reindex(np.arange(A.shape[0]), fill_value=0)
-    )
-    siteprior = (tg["sum"].to_numpy() + 2) / (tg["count"].to_numpy() + 5)
     result = {}
     for label, prob in [
         ("tfm", p1),

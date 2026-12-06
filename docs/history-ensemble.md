@@ -30,6 +30,8 @@ Dated event-window aggregates use the earlier of the query anchor and the phase 
 
 The primary metric determines candidate weights. Classification blends use log odds centered and scaled on validation. Regression blends can take account of an integer outcome or an observed unit price. The calibration and output transformation are fixed before outer prediction.
 
+For clinical text, each historical anchor uses a text-outcome model trained on labels whose observation windows have closed by that date. Earliest origins without an eligible outcome have missing supervised text features. For sites with too few reports to estimate a hazard, the system uses a smoothed site rate from mature labels.
+
 Feature ranking, context partitions, supervised text models, and boosted trees use fitting examples. A TabPFN context contains at most 98,304 training rows. Query batches have a fixed tensor shape of 1,024 rows and use a historical row as padding. The implementation checks the combined context and query size against a one-million-row limit. Group prediction pooling and query-group aggregates are disabled.
 
 ## Runtime

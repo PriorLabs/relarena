@@ -12,7 +12,6 @@ if TYPE_CHECKING:
     from lightgbm import LGBMClassifier
 
 
-from lightgbm import LGBMClassifier
 from scipy.sparse import coo_matrix
 
 from .history import DAY, divide, integers, numbers, seconds, take
@@ -160,8 +159,10 @@ class SiteForecaster:
             ]
         ).astype("float32")
 
-    def fit_models(self, cutoff: int) -> tuple[LGBMClassifier, LGBMClassifier]:
+    def fit_models(self, cutoff: int) -> tuple[LGBMClassifier, LGBMClassifier] | None:
         """Fit historical study-reporting hazards and primary-outcome probabilities."""
+        from lightgbm import LGBMClassifier
+
         rng = np.random.default_rng(self.seed)
         X = []
         yb = []

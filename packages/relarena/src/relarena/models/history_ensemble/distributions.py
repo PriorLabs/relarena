@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from lightgbm import LGBMClassifier, LGBMRegressor
 from relbench.base import EntityTask
 from scipy.stats import nbinom
 
@@ -31,6 +30,8 @@ def ordinal(
     seed: int,
 ) -> np.ndarray:
     """Estimate the conditional median from binary threshold probabilities."""
+    from lightgbm import LGBMClassifier
+
     sx = count_unit(ds, name, xt)
     sq = count_unit(ds, name, xq)
     y = yt / sx
@@ -168,6 +169,8 @@ def poisson_predict(
     seed: int,
 ) -> np.ndarray:
     """Fit a count rate and obtain its negative-binomial median."""
+    from lightgbm import LGBMRegressor
+
     sx = count_unit(ds, name, xt)
     sq = count_unit(ds, name, xq)
     y = (yt / sx).clip(0)

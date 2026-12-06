@@ -154,6 +154,7 @@ class Phase:
                     self.tables,
                     self.task,
                     integers(rows[key]),
+                    rows[self.task.time_col],
                     y,
                     integers(self.query[key]),
                     self.seed,

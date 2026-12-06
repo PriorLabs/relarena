@@ -175,3 +175,62 @@ def test__system__selects_on_inner_and_refits_on_outer(
         (db1, [0.0, 1.0, 2.0], inner.cutoff),
         (db2, [0.0, 1.0, 2.0, 0.0, 1.0, 2.0, 3.0], outer.cutoff),
     ]
+
+
+def test__clinical_text__only_mature_labels_reach_historical_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scipy.sparse import csr_matrix
+
+    from relarena.models.history_ensemble import study_text
+
+    indices = np.arange(80)
+    anchors = pd.Series(
+        pd.to_datetime(["2020-01-01", "2020-01-03", "2020-01-06", "2020-01-11"])
+    ).repeat(20)
+    target = np.tile([0, 1], 40)
+    features = csr_matrix(np.random.default_rng(42).uniform(size=(81, 64)))
+    monkeypatch.setattr(study_text, "study_docs", lambda db: None)
+    monkeypatch.setattr(study_text, "vectorize", lambda docs, fit, ids: features[ids])
+    task = SimpleNamespace(
+        task_type=TaskType.BINARY_CLASSIFICATION, timedelta=pd.Timedelta(days=5)
+    )
+    db = {"studies": pd.DataFrame({"enrollment": np.ones(81)})}
+    original, _ = study_text.text_pair(db, task, indices, anchors, target, [80], 0)
+    target[40:] = 1 - target[40:]
+    changed, _ = study_text.text_pair(db, task, indices, anchors, target, [80], 0)
+    supervised = original.filter(like="text_super")
+    assert supervised.iloc[:40].isna().all().all()
+    assert supervised.iloc[40:60].notna().all().all()
+    np.testing.assert_array_equal(
+        supervised.iloc[:60], changed[supervised.columns][:60]
+    )
+    assert not np.allclose(supervised.iloc[60:], changed[supervised.columns][60:])
+
+
+def test__site_program__sparse_reports_use_mature_site_rates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scipy.sparse import csr_matrix
+
+    from relarena.models.history_ensemble import site_model
+
+    fore = SimpleNamespace(
+        has_site=np.array([True, True]),
+        start=np.array([1, 1]),
+        finish=np.array([2**60, 2**60]),
+        report=np.array([10, 2**60]),
+        W={"facilities": csr_matrix(np.eye(2))},
+        fit_models=lambda cutoff: None,
+    )
+    monkeypatch.setattr(site_model, "SiteForecaster", lambda db, seed: fore)
+    task = SimpleNamespace(
+        entity_col="id", time_col="at", target_col="y", timedelta=pd.Timedelta(days=5)
+    )
+    train = pd.DataFrame(
+        {"id": [0, 1], "at": pd.to_datetime(["2020-01-01", "2020-01-08"]), "y": [1, 1]}
+    )
+    table = site_model.site_candidates({}, task, train, pd.Timestamp("2020-01-10"))
+    assert len(table) == 18
+    for values in table.values():
+        np.testing.assert_allclose(values, [0.5, 0.4])
