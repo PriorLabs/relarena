@@ -12,6 +12,7 @@ _BASELINES = {
     "constant-global",
     "constant-per-entity",
     "graphsage",
+    "history-ensemble",
     "kurversc-2026-09-03",
     "kurversc-2026-10-22",
     "lightgbm",
@@ -37,7 +38,7 @@ class BlockBackends(importlib.abc.MetaPathFinder):
         if fullname.split('.')[0] in {{
             'fastdfs', 'tabpfn', 'tabpfn_client', 'torch_geometric',
             'torch_frame', 'relational_transformer', 'graphreduce', 'lightgbm',
-            'synthefy_nori', 'relflow',
+            'synthefy_nori', 'relflow', 'catboost',
         }}:
             raise ModuleNotFoundError(fullname, name=fullname)
         return None

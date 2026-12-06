@@ -1,0 +1,100 @@
+{
+  "rel-amazon/user-churn": [
+    "merch/cat",
+    "merch/lgb"
+  ],
+  "rel-amazon/user-ltv": [
+    "retail/expert",
+    "retail/leaf",
+    "merch/expert"
+  ],
+  "rel-amazon/item-churn": [
+    "merch/pfnlarge",
+    "retail/lgb",
+    "merch/expert"
+  ],
+  "rel-amazon/item-ltv": [
+    "retail/expertunit",
+    "retail/discrete",
+    "retail/unitlog",
+    "retail/leafunit"
+  ],
+  "rel-avito/ad-ctr": [
+    "v1/pfnfast",
+    "v2/pfnlarge"
+  ],
+  "rel-avito/user-visits": [
+    "v2/shallow",
+    "market/balanced",
+    "market/pfnfast"
+  ],
+  "rel-avito/user-clicks": [
+    "market/categorical",
+    "v2/pfnwide",
+    "v2/lgb"
+  ],
+  "rel-event/user-attendance": [
+    "v1/ordinal",
+    "social/expert",
+    "v1/pfnfast"
+  ],
+  "rel-event/user-repeat": [
+    "v1/cat",
+    "social/h_repeatprior",
+    "v1/shallow"
+  ],
+  "rel-event/user-ignore": [
+    "socialaug/pfn",
+    "v2/categorical",
+    "v2/pfnwide"
+  ],
+  "rel-f1/driver-position": [
+    "v2/mean",
+    "v2/race_order_10.0_0.25_0.3"
+  ],
+  "rel-f1/driver-dnf": [
+    "v2/race_order_10.0_0.25_0.55",
+    "v2/race_order_1.5_0.25_0.55"
+  ],
+  "rel-f1/driver-top3": [
+    "v2/race_order_1.5_0.25_0.55",
+    "v2/cat",
+    "v2/race_order_10.0_0.25_0.55"
+  ],
+  "rel-hm/user-churn": [
+    "merch/cat",
+    "retail/lgb"
+  ],
+  "rel-hm/item-sales": [
+    "retail/leaf",
+    "retail/hurdle",
+    "retail/lgbunit"
+  ],
+  "rel-stack/user-engagement": [
+    "survival/bagbalanced"
+  ],
+  "rel-stack/post-votes": [
+    "survival/leaf",
+    "forum/leaf",
+    "forum/discrete"
+  ],
+  "rel-stack/user-badge": [
+    "survival/bagbalanced",
+    "forum/lgb"
+  ],
+  "rel-trial/study-outcome": [
+    "combined/pfnfast",
+    "v1/pfnfast",
+    "programstudy/pfnfast"
+  ],
+  "rel-trial/study-adverse": [
+    "programstudy/hurdle",
+    "clinical/pfnlarge"
+  ],
+  "rel-trial/site-success": [
+    "program/study_blend_1.3_0.2",
+    "program/study_siteweight_1.3_0.2",
+    "program/study_tfm_0.65_0.2",
+    "clinical/pfn"
+  ]
+}

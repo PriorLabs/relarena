@@ -134,6 +134,8 @@ split construction in [`dataset.py`](../packages/relarena-core/src/relarena_core
 `refit_on_full_data` is a genuine modelling decision, not just a flag — see
 [3e](#3e-refit-on-full-data).
 
+[History Ensemble](history-ensemble.md) is a built-in example of a task-specific system with inner selection and a full outer refit.
+
 ### Versioned submissions
 
 A method that ships new versions gives each one a dated `name`, such as

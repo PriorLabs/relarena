@@ -68,6 +68,8 @@ relarena = "relarena.cli:main"
 [project.optional-dependencies]
 relflow = ["relflow[text]==0.6.0; python_version >= '3.12'", "duckdb>=1.5.0"]
 # Per-method extras (lazy-import + optional-dependency pattern; imported when run).
+# Point-in-time relational features, validation blending, and local TabPFN 3.5.
+history-ensemble = ["catboost==1.2.10", "lightgbm>=4.6,<4.7", "tabpfn==10.3.0"]
 lightgbm = ["lightgbm>=4.0,<4.7"]
 # KurveRSC owns GraphReduce configuration search and CatBoost fitting. It is a
 # native system entry because selection happens inside its end-to-end run.
