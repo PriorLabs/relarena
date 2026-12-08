@@ -24,6 +24,8 @@ _BASELINES = {
     "relflow-2026-11-30",
     "rt-j",
     "rt-plurel",
+    "toqan-ds-kumo",
+    "toqan-ds-lightgbm",
 }
 
 
@@ -37,7 +39,7 @@ class BlockBackends(importlib.abc.MetaPathFinder):
         if fullname.split('.')[0] in {{
             'fastdfs', 'tabpfn', 'tabpfn_client', 'torch_geometric',
             'torch_frame', 'relational_transformer', 'graphreduce', 'lightgbm',
-            'synthefy_nori', 'relflow',
+            'synthefy_nori', 'relflow', 'toqan_ds', 'sdm', 'sentence_transformers',
         }}:
             raise ModuleNotFoundError(fullname, name=fullname)
         return None

@@ -105,6 +105,14 @@ nori-rel = ["relarena-core[dfs]==0.0.7", "synthefy-nori[text]==0.20.1"]
 # publishes a stable-ABI (abi3-py311) wheel. GPU strongly recommended -- a
 # fine-tune on CPU is not a practical run.
 rt = ["relational-transformer==1.10.0"]
+# toqan-ds: DuckDB schema-driven DFS v3+, stationary matured outcome history,
+# and label-free feature cleaning paired with LightGBM (CPU only). Install
+# `toqan-ds[text]` alongside for dense text embeddings when `use_text=True`.
+toqan-ds = ["toqan-ds>=0.1.0", "lightgbm>=4.0,<4.7"]
+# toqan-ds-kumo: `toqan-ds` relational features with dense text embeddings
+# paired with NVIDIA's Kumo-Tabular-L (`structured-data-models`). GPU strongly
+# recommended.
+toqan-ds-kumo = ["toqan-ds[text]>=0.1.0", "structured-data-models>=0.3.0"]
 # TabArena-style leaderboard aggregation (ELO / win-rate / rank / normalized
 # loss). bencheval is TabArena's standalone leaderboard package — no
 # AutoGluon/torch dependency. See relarena/evaluation/leaderboard.py.
