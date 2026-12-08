@@ -80,6 +80,13 @@ kurversc = ["kurversc[staged]==0.2.0", "graphreduce==1.10.18"]
 # setuptools<82 because featuretools -> woodwork imports pkg_resources at import
 # time, and setuptools 82 removed it (81 still ships it).
 rdblearn = ["tabpfn>=9.1", "relarena-core[dfs]==0.0.7"]
+# rdblearn-2026-12-04 registers from the rdblearn package. These three
+# releases are the submitted HopKeeper stack.
+rdblearn-20261204 = [
+    "rdblearn[relarena]==2026.12.4a2",
+    "fastdfs==2026.12.4a2",
+    "hopkeeper==0.1.0",
+]
 # rdl: the shared Relational Deep Learning stack for the GNN baselines — PyG + PyTorch
 # Frame + a text embedder, which relbench.modeling.* needs (all lazy-imported inside
 # fit()). GPU recommended. NOTE: PyG neighbor sampling needs `pyg-lib` or `torch-sparse`
