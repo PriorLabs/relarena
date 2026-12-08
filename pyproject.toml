@@ -9,7 +9,7 @@ dev = [
     "pre-commit>=4.0",
     "ruff==0.15.13",
     "lightgbm>=4.0,<4.7",
-    "fastdfs>=1.2",
+    "fastdfs>=1.2,<2",
     # Registers the TabPFN-Rel methods that the checked-in results and generated
     # leaderboards name, without the inference backends.
     "tabpfn-rel>=0.0.7",
@@ -68,6 +68,10 @@ conflicts = [
     [
         { package = "relarena", extra = "rdblearn-20261204" },
         { package = "relarena", extra = "nori-rel" },
+    ],
+    [
+        { package = "relarena", extra = "rdblearn-20261204" },
+        { package = "relarena-core", extra = "dfs" },
     ],
 ]
 
