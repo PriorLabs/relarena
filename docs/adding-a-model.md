@@ -582,7 +582,8 @@ Complete these steps on the submission branch before merging:
 `rt-plurel` and `rt-j` are `RelArenaSystem`s, so model search-space and
 final-fit columns do not apply. They support binary classification and
 regression, use the `rt` extra, and differ only in the published checkpoint
-they warm-start from.
+they warm-start from. `kronecker-2b` is a `RelArenaSystem` for binary
+classification only, with the `kronecker` extra.
 
 ## External model packages
 

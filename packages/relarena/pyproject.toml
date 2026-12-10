@@ -105,6 +105,20 @@ nori-rel = ["relarena-core[dfs]==0.0.7", "synthefy-nori[text]==0.20.1"]
 # publishes a stable-ABI (abi3-py311) wheel. GPU strongly recommended -- a
 # fine-tune on CPU is not a practical run.
 rt = ["relational-transformer==1.10.0"]
+# kronecker: OuterProduct's Kronecker-2B, a Qwen3.5-2B LoRA system. Qwen3.5 needs transformers 5,
+# its gated delta nets and short convolutions run on flash-linear-attention's Triton
+# kernels, and its processor loads torchvision; polars and duckdb serialize the
+# records. Pinned to the versions its runs were measured with, except torch,
+# torchvision and duckdb, which follow the workspace (runs: torch 2.15.0,
+# torchvision 0.29.2, duckdb 1.5.5). One CUDA GPU is required.
+kronecker = [
+    "transformers==5.26.0",
+    "peft==0.22.0",
+    "flash-linear-attention==0.6.1",
+    "polars==1.43.2",
+    "duckdb>=1.5.0",
+    "torchvision",
+]
 # TabArena-style leaderboard aggregation (ELO / win-rate / rank / normalized
 # loss). bencheval is TabArena's standalone leaderboard package — no
 # AutoGluon/torch dependency. See relarena/evaluation/leaderboard.py.

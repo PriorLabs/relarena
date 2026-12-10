@@ -16,6 +16,7 @@ _BASELINES = {
     "kurversc-2026-10-22",
     "lightgbm",
     "nori-rel",
+    "kronecker-2b",
     "rdblearn",
     "relgnn",
     "relgnn-es",
@@ -37,7 +38,7 @@ class BlockBackends(importlib.abc.MetaPathFinder):
         if fullname.split('.')[0] in {{
             'fastdfs', 'tabpfn', 'tabpfn_client', 'torch_geometric',
             'torch_frame', 'relational_transformer', 'graphreduce', 'lightgbm',
-            'synthefy_nori', 'relflow',
+            'synthefy_nori', 'relflow', 'peft', 'fla', 'transformers',
         }}:
             raise ModuleNotFoundError(fullname, name=fullname)
         return None

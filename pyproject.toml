@@ -51,6 +51,22 @@ conflicts = [
         { package = "relarena", extra = "relflow" },
     ],
     [{ group = "kurversc" }, { package = "relarena", extra = "relflow" }],
+    # kronecker needs duckdb 1.5, which kurversc caps below 1.3; polars 1, where
+    # relflow needs 2; and transformers 5.26, whose huggingface-hub>=2.4
+    # relational-transformer (rt) caps below 2.
+    [
+        { package = "relarena", extra = "kronecker" },
+        { package = "relarena", extra = "kurversc" },
+    ],
+    [{ group = "kurversc" }, { package = "relarena", extra = "kronecker" }],
+    [
+        { package = "relarena", extra = "kronecker" },
+        { package = "relarena", extra = "relflow" },
+    ],
+    [
+        { package = "relarena", extra = "kronecker" },
+        { package = "relarena", extra = "rt" },
+    ],
 ]
 
 [tool.uv.sources]
