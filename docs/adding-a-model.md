@@ -451,7 +451,7 @@ Reuse an existing extra where the stack matches:
 | Extra | Contents | Models |
 | --- | --- | --- |
 | `lightgbm` | LightGBM | `lightgbm` |
-| `rdblearn` | DFS + local TabPFN | `rdblearn` |
+| `rdblearn` | DFS + local TabPFN | `rdblearn-2026-08-15` |
 | `tabpfn-rel-local` | `tabpfn-rel[local]` plugin | `tabpfn-rel-local-2026-08-15` |
 | `tabpfn-rel-api` | DFS + `tabpfn-client` | `tabpfn-rel-client-2026-08-15` |
 | `rdl` | shared RDL stack: PyG, PyTorch Frame, text embedder | umbrella, not used directly |
@@ -570,7 +570,7 @@ Complete these steps on the submission branch before merging:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `constant-global`, `constant-per-entity` | `dummy/` | neither | `{}` | `True` | all | core | `predict_contract` |
 | `lightgbm` | `lightgbm/` | `space`, 14 params | `{}` | `True` | all | `lightgbm` | `featurization/entity`, `_shared/gbdt/lgb` |
-| `rdblearn` | `rdblearn/` | `fixed_grid`, TFM × depth | `{tfm: tabpfn-v2, max_depth: 2}` | `False` | all | `rdblearn` | `relarena_core.featurization/dfs` + cache, `relarena_core.tfm` |
+| `rdblearn-2026-08-15` | `rdblearn/` | `fixed_grid`, TFM × depth | `{tfm: tabpfn-v2, max_depth: 2}` | `False` | all | `rdblearn` | `relarena_core.featurization/dfs` + cache, `relarena_core.tfm` |
 | `tabpfn-rel-local-2026-08-15`, `tabpfn-rel-client-2026-08-15` | external `tabpfn-rel` package | `fixed_grid` (one space each) | knobs + `max_depth: 2` | `True` | all | `tabpfn-rel-local` / `tabpfn-rel-api` | `relarena_core.featurization/dfs` + cache, `relarena_core.tfm` |
 | `tabpfn-rel-client-2026-09-18` | `tabpfn-rel` package | fixed configuration | depth 4, 200k hard-pool, TabPFN 3.5 API | `True` | all | `tabpfn-rel-api` | shared DFS + cache |
 | `tabpfn-rel-client-2026-12-01` | `tabpfn-rel` package | fixed configuration | depth 4, 200k hard-pool, 4 estimators, TabPFN-4 API, simple text | `True` | all | `tabpfn-rel-api` | shared DFS + cache |
@@ -622,4 +622,4 @@ discover plugins during import.
 
 The leaderboard is generated in the dev environment. A plugin whose pins conflict
 with it is listed in `EXTERNAL_METHODS` in `workflows/update_leaderboards.py`
-instead: it ranks under its plain name, with the kind recorded in its results.
+instead, with its board label: it ranks with the kind recorded in its results.

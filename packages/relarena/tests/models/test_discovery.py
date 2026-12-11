@@ -16,7 +16,7 @@ _BASELINES = {
     "kurversc-2026-10-22",
     "lightgbm",
     "nori-rel",
-    "rdblearn",
+    "rdblearn-2026-08-15",
     "relgnn",
     "relgnn-es",
     "relgt",

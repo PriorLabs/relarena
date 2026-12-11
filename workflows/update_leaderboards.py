@@ -27,8 +27,8 @@ from relarena_core.registry import registry
 
 ROOT = Path(__file__).resolve().parents[1]
 #: Methods ranked without registering in the dev environment, because their package
-#: pins dependencies that conflict with it. They are labelled by their plain name.
-EXTERNAL_METHODS: frozenset[str] = frozenset({"rdblearn-2026-12-04"})
+#: pins dependencies that conflict with it, mapped to their board label.
+EXTERNAL_METHODS: dict[str, str] = {"rdblearn-2026-12-04": "rdblearn-latest"}
 START = "<!-- BEGIN GENERATED LEADERBOARDS -->"
 END = "<!-- END GENERATED LEADERBOARDS -->"
 MODEL_COLOR = "#557a95"
@@ -194,7 +194,7 @@ def build_board(results: pd.DataFrame, kinds: frozenset[str] | None) -> pd.DataF
         "elo", ascending=False, kind="stable"
     )
     board["kind"] = board.index.map(dict(zip(results["model"], results["kind"])))
-    return board.rename(index=display_name)
+    return board.rename(index=lambda m: EXTERNAL_METHODS.get(m) or display_name(m))
 
 
 def render_board(rows: list[dict[str, object]], title: str) -> str:

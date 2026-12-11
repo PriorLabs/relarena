@@ -13,7 +13,7 @@ A snapshot of RelArena baseline runs over the RelBench-v1 entity-task grid
   [leaderboard tables and plots](../README.md#-leaderboards), generated with
   `relarena.evaluation.compute_leaderboard`.
 
-Models: `constant-global`, `constant-per-entity`, `lightgbm`, `graphsage`, `rdblearn`,
+Models: `constant-global`, `constant-per-entity`, `lightgbm`, `graphsage`, `rdblearn-2026-08-15`,
 `tabpfn-rel-local-2026-08-15`, `tabpfn-rel-client-2026-08-15`, `nori-rel`, `relflow-2026-11-04`, `relflow-2026-11-30`, `relgnn-es`, `relgt`, `rt-plurel`, `rt-j`, `rdblearn-2026-12-04`.
 (`constant-global` predicts one global optimal constant; `constant-per-entity` predicts each
 entity's own optimal constant, falling back to the global one for entities absent
@@ -114,7 +114,7 @@ measured runtime and memory per task.
 
 ## RDBLearn 2026-12-04
 
-`rdblearn-2026-12-04` covers all 21 entity tasks at seed 0 over its three
+`rdblearn-2026-12-04` (shown as `rdblearn-latest`) covers all 21 entity tasks at seed 0 over its three
 HopKeeper depths (4, 2 and 3). It is the maintainer's rerun from the source of
 the pinned releases (rdblearn 2026.12.4a2, fastdfs 2026.12.4a2, hopkeeper
 0.1.0), with tabpfn 10.3.0 and torch 2.13.0. The HopKeeper matrices were built on 48 CPU cores, then each task ran
