@@ -86,6 +86,8 @@ rdblearn-20261204 = [
     "rdblearn[relarena]==2026.12.4a2",
     "fastdfs==2026.12.4a2",
     "hopkeeper==0.1.0",
+    # The reference results ran on tabpfn 10.3.0.
+    "tabpfn==10.3.0",
     # featuretools -> woodwork imports pkg_resources; setuptools 82 removed it.
     "setuptools<82",
 ]

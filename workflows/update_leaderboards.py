@@ -28,7 +28,7 @@ from relarena_core.registry import registry
 ROOT = Path(__file__).resolve().parents[1]
 #: Methods ranked without registering in the dev environment, because their package
 #: pins dependencies that conflict with it. They are labelled by their plain name.
-EXTERNAL_METHODS: frozenset[str] = frozenset()
+EXTERNAL_METHODS: frozenset[str] = frozenset({"rdblearn-2026-12-04"})
 START = "<!-- BEGIN GENERATED LEADERBOARDS -->"
 END = "<!-- END GENERATED LEADERBOARDS -->"
 MODEL_COLOR = "#557a95"

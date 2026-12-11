@@ -161,7 +161,9 @@ def test__generate__external_system__ranks_only_with_systems(
     frame = generated.pd.read_csv(results)
     frame.loc[frame["model"] == "rt-plurel", "model"] = "external-system"
     frame.to_csv(results, index=False)
-    monkeypatch.setattr(generated, "EXTERNAL_METHODS", frozenset({"external-system"}))
+    monkeypatch.setattr(
+        generated, "EXTERNAL_METHODS", generated.EXTERNAL_METHODS | {"external-system"}
+    )
     monkeypatch.setattr(sys, "argv", ["update_leaderboards.py"])
     assert generated.main() == 0
     models, combined = (
