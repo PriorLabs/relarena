@@ -71,21 +71,22 @@ they do not measure variation across training seeds. The plots and tables show t
 
 | Rank | Method | Kind | Elo | 95% bootstrap interval |
 |---:|---|---|---:|---:|
-| 1 | tabpfn-rel-client-latest | Model | 2061.9 | 1953.5–2228.3 |
-| 2 | relflow-latest | Model | 1996.9 | 1902.6–2136.6 |
-| 3 | tabpfn-rel-client-2026-09-28 | Model | 1957.9 | 1895.9–2057.4 |
-| 4 | tabpfn-rel-local-latest | Model | 1910.6 | 1852.7–1990.9 |
-| 5 | relflow-2026-11-04 | Model | 1862.5 | 1763.8–1993.2 |
-| 6 | tabpfn-rel-client-2026-08-15 | Model | 1806.5 | 1746.1–1889.6 |
-| 7 | nori-rel | Model | 1774.2 | 1695.3–1885.1 |
-| 8 | tabpfn-rel-local-2026-08-15 | Model | 1716.4 | 1617.0–1805.2 |
-| 9 | graphsage | Model | 1670.9 | 1561.1–1766.6 |
-| 10 | relgt | Model | 1584.9 | 1462.2–1697.4 |
-| 11 | rdblearn | Model | 1540.0 | 1437.2–1621.0 |
-| 12 | relgnn-es | Model | 1538.2 | 1416.1–1658.1 |
-| 13 | lightgbm | Model | 1368.6 | 1183.8–1521.1 |
-| 14 | constant-per-entity | Model | 1271.4 | 1085.2–1419.2 |
-| 15 | constant-global | Model | 1000.0 | 844.9–1065.3 |
+| 1 | tabpfn-rel-client-latest | Model | 2081.6 | 1969.6–2248.2 |
+| 2 | relflow-latest | Model | 1995.1 | 1900.6–2138.2 |
+| 3 | tabpfn-rel-client-2026-09-28 | Model | 1956.8 | 1901.5–2046.8 |
+| 4 | rdblearn-2026-12-04 | Model | 1930.3 | 1847.4–2060.6 |
+| 5 | tabpfn-rel-local-latest | Model | 1914.1 | 1859.4–1987.7 |
+| 6 | relflow-2026-11-04 | Model | 1870.2 | 1769.7–2004.9 |
+| 7 | tabpfn-rel-client-2026-08-15 | Model | 1806.6 | 1748.8–1880.6 |
+| 8 | nori-rel | Model | 1776.7 | 1692.6–1890.3 |
+| 9 | tabpfn-rel-local-2026-08-15 | Model | 1722.7 | 1617.3–1814.8 |
+| 10 | graphsage | Model | 1673.7 | 1560.3–1770.5 |
+| 11 | relgt | Model | 1585.1 | 1457.3–1698.1 |
+| 12 | relgnn-es | Model | 1540.0 | 1413.8–1659.1 |
+| 13 | rdblearn | Model | 1538.3 | 1434.7–1613.9 |
+| 14 | lightgbm | Model | 1366.1 | 1181.2–1516.1 |
+| 15 | constant-per-entity | Model | 1275.6 | 1079.7–1426.8 |
+| 16 | constant-global | Model | 1000.0 | 841.6–1066.2 |
 
 </details>
 
@@ -94,25 +95,26 @@ they do not measure variation across training seeds. The plots and tables show t
 
 | Rank | Method | Kind | Elo | 95% bootstrap interval |
 |---:|---|---|---:|---:|
-| 1 | tabpfn-rel-client-latest | Model | 2031.0 | 1926.8–2185.9 |
-| 2 | relflow-latest | Model | 1990.7 | 1904.3–2117.5 |
-| 3 | tabpfn-rel-client-2026-09-28 | Model | 1919.1 | 1852.6–2008.0 |
-| 4 | kurversc-latest | System | 1903.7 | 1830.1–2021.3 |
-| 5 | tabpfn-rel-local-latest | Model | 1878.7 | 1817.1–1956.2 |
-| 6 | relflow-2026-11-04 | Model | 1844.9 | 1770.7–1954.9 |
-| 7 | rt-j | System | 1842.5 | 1723.0–1983.4 |
-| 8 | tabpfn-rel-client-2026-08-15 | Model | 1790.8 | 1725.3–1874.9 |
-| 9 | rt-plurel | System | 1783.9 | 1700.2–1880.9 |
-| 10 | kurversc-2026-09-03 | System | 1769.9 | 1699.4–1852.6 |
-| 11 | nori-rel | Model | 1742.1 | 1661.1–1862.3 |
-| 12 | tabpfn-rel-local-2026-08-15 | Model | 1704.6 | 1599.2–1782.5 |
-| 13 | graphsage | Model | 1654.0 | 1537.6–1746.1 |
-| 14 | relgt | Model | 1561.8 | 1417.3–1668.1 |
-| 15 | rdblearn | Model | 1537.8 | 1421.9–1627.3 |
-| 16 | relgnn-es | Model | 1536.4 | 1425.6–1661.6 |
-| 17 | lightgbm | Model | 1368.9 | 1161.1–1528.6 |
-| 18 | constant-per-entity | Model | 1272.2 | 1072.2–1418.3 |
-| 19 | constant-global | Model | 1000.0 | 835.3–1068.3 |
+| 1 | tabpfn-rel-client-latest | Model | 2047.3 | 1942.3–2205.7 |
+| 2 | relflow-latest | Model | 1989.6 | 1901.7–2116.4 |
+| 3 | tabpfn-rel-client-2026-09-28 | Model | 1921.4 | 1860.4–2009.4 |
+| 4 | kurversc-latest | System | 1909.5 | 1837.2–2029.5 |
+| 5 | rdblearn-2026-12-04 | Model | 1897.8 | 1811.1–2016.4 |
+| 6 | tabpfn-rel-local-latest | Model | 1883.9 | 1826.5–1960.2 |
+| 7 | relflow-2026-11-04 | Model | 1852.2 | 1772.3–1967.1 |
+| 8 | rt-j | System | 1849.9 | 1733.2–1987.1 |
+| 9 | rt-plurel | System | 1792.6 | 1707.5–1889.5 |
+| 10 | tabpfn-rel-client-2026-08-15 | Model | 1792.6 | 1729.9–1872.0 |
+| 11 | kurversc-2026-09-03 | System | 1777.4 | 1705.9–1858.4 |
+| 12 | nori-rel | Model | 1746.7 | 1661.1–1866.4 |
+| 13 | tabpfn-rel-local-2026-08-15 | Model | 1711.1 | 1605.8–1789.3 |
+| 14 | graphsage | Model | 1658.1 | 1536.9–1751.8 |
+| 15 | relgt | Model | 1564.4 | 1416.2–1671.8 |
+| 16 | relgnn-es | Model | 1539.8 | 1422.9–1662.3 |
+| 17 | rdblearn | Model | 1538.4 | 1427.4–1624.8 |
+| 18 | lightgbm | Model | 1369.2 | 1160.8–1526.4 |
+| 19 | constant-per-entity | Model | 1278.9 | 1070.0–1431.3 |
+| 20 | constant-global | Model | 1000.0 | 835.3–1069.4 |
 
 </details>
 

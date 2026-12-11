@@ -12,121 +12,129 @@
           "rank": 1,
           "method": "tabpfn-rel-client-latest",
           "kind": "model",
-          "elo": 2061.9,
-          "lower": 1953.5,
-          "upper": 2228.3
+          "elo": 2081.6,
+          "lower": 1969.6,
+          "upper": 2248.2
         },
         {
           "rank": 2,
           "method": "relflow-latest",
           "kind": "model",
-          "elo": 1996.9,
-          "lower": 1902.6,
-          "upper": 2136.6
+          "elo": 1995.1,
+          "lower": 1900.6,
+          "upper": 2138.2
         },
         {
           "rank": 3,
           "method": "tabpfn-rel-client-2026-09-28",
           "kind": "model",
-          "elo": 1957.9,
-          "lower": 1895.9,
-          "upper": 2057.4
+          "elo": 1956.8,
+          "lower": 1901.5,
+          "upper": 2046.8
         },
         {
           "rank": 4,
-          "method": "tabpfn-rel-local-latest",
+          "method": "rdblearn-2026-12-04",
           "kind": "model",
-          "elo": 1910.6,
-          "lower": 1852.7,
-          "upper": 1990.9
+          "elo": 1930.3,
+          "lower": 1847.4,
+          "upper": 2060.6
         },
         {
           "rank": 5,
-          "method": "relflow-2026-11-04",
+          "method": "tabpfn-rel-local-latest",
           "kind": "model",
-          "elo": 1862.5,
-          "lower": 1763.8,
-          "upper": 1993.2
+          "elo": 1914.1,
+          "lower": 1859.4,
+          "upper": 1987.7
         },
         {
           "rank": 6,
-          "method": "tabpfn-rel-client-2026-08-15",
+          "method": "relflow-2026-11-04",
           "kind": "model",
-          "elo": 1806.5,
-          "lower": 1746.1,
-          "upper": 1889.6
+          "elo": 1870.2,
+          "lower": 1769.7,
+          "upper": 2004.9
         },
         {
           "rank": 7,
-          "method": "nori-rel",
+          "method": "tabpfn-rel-client-2026-08-15",
           "kind": "model",
-          "elo": 1774.2,
-          "lower": 1695.3,
-          "upper": 1885.1
+          "elo": 1806.6,
+          "lower": 1748.8,
+          "upper": 1880.6
         },
         {
           "rank": 8,
-          "method": "tabpfn-rel-local-2026-08-15",
+          "method": "nori-rel",
           "kind": "model",
-          "elo": 1716.4,
-          "lower": 1617.0,
-          "upper": 1805.2
+          "elo": 1776.7,
+          "lower": 1692.6,
+          "upper": 1890.3
         },
         {
           "rank": 9,
-          "method": "graphsage",
+          "method": "tabpfn-rel-local-2026-08-15",
           "kind": "model",
-          "elo": 1670.9,
-          "lower": 1561.1,
-          "upper": 1766.6
+          "elo": 1722.7,
+          "lower": 1617.3,
+          "upper": 1814.8
         },
         {
           "rank": 10,
-          "method": "relgt",
+          "method": "graphsage",
           "kind": "model",
-          "elo": 1584.9,
-          "lower": 1462.2,
-          "upper": 1697.4
+          "elo": 1673.7,
+          "lower": 1560.3,
+          "upper": 1770.5
         },
         {
           "rank": 11,
-          "method": "rdblearn",
+          "method": "relgt",
           "kind": "model",
-          "elo": 1540.0,
-          "lower": 1437.2,
-          "upper": 1621.0
+          "elo": 1585.1,
+          "lower": 1457.3,
+          "upper": 1698.1
         },
         {
           "rank": 12,
           "method": "relgnn-es",
           "kind": "model",
-          "elo": 1538.2,
-          "lower": 1416.1,
-          "upper": 1658.1
+          "elo": 1540.0,
+          "lower": 1413.8,
+          "upper": 1659.1
         },
         {
           "rank": 13,
-          "method": "lightgbm",
+          "method": "rdblearn",
           "kind": "model",
-          "elo": 1368.6,
-          "lower": 1183.8,
-          "upper": 1521.1
+          "elo": 1538.3,
+          "lower": 1434.7,
+          "upper": 1613.9
         },
         {
           "rank": 14,
-          "method": "constant-per-entity",
+          "method": "lightgbm",
           "kind": "model",
-          "elo": 1271.4,
-          "lower": 1085.2,
-          "upper": 1419.2
+          "elo": 1366.1,
+          "lower": 1181.2,
+          "upper": 1516.1
         },
         {
           "rank": 15,
+          "method": "constant-per-entity",
+          "kind": "model",
+          "elo": 1275.6,
+          "lower": 1079.7,
+          "upper": 1426.8
+        },
+        {
+          "rank": 16,
           "method": "constant-global",
           "kind": "model",
           "elo": 1000.0,
-          "lower": 844.9,
-          "upper": 1065.3
+          "lower": 841.6,
+          "upper": 1066.2
         }
       ]
     },
@@ -137,153 +145,161 @@
           "rank": 1,
           "method": "tabpfn-rel-client-latest",
           "kind": "model",
-          "elo": 2031.0,
-          "lower": 1926.8,
-          "upper": 2185.9
+          "elo": 2047.3,
+          "lower": 1942.3,
+          "upper": 2205.7
         },
         {
           "rank": 2,
           "method": "relflow-latest",
           "kind": "model",
-          "elo": 1990.7,
-          "lower": 1904.3,
-          "upper": 2117.5
+          "elo": 1989.6,
+          "lower": 1901.7,
+          "upper": 2116.4
         },
         {
           "rank": 3,
           "method": "tabpfn-rel-client-2026-09-28",
           "kind": "model",
-          "elo": 1919.1,
-          "lower": 1852.6,
-          "upper": 2008.0
+          "elo": 1921.4,
+          "lower": 1860.4,
+          "upper": 2009.4
         },
         {
           "rank": 4,
           "method": "kurversc-latest",
           "kind": "system",
-          "elo": 1903.7,
-          "lower": 1830.1,
-          "upper": 2021.3
+          "elo": 1909.5,
+          "lower": 1837.2,
+          "upper": 2029.5
         },
         {
           "rank": 5,
-          "method": "tabpfn-rel-local-latest",
+          "method": "rdblearn-2026-12-04",
           "kind": "model",
-          "elo": 1878.7,
-          "lower": 1817.1,
-          "upper": 1956.2
+          "elo": 1897.8,
+          "lower": 1811.1,
+          "upper": 2016.4
         },
         {
           "rank": 6,
-          "method": "relflow-2026-11-04",
+          "method": "tabpfn-rel-local-latest",
           "kind": "model",
-          "elo": 1844.9,
-          "lower": 1770.7,
-          "upper": 1954.9
+          "elo": 1883.9,
+          "lower": 1826.5,
+          "upper": 1960.2
         },
         {
           "rank": 7,
-          "method": "rt-j",
-          "kind": "system",
-          "elo": 1842.5,
-          "lower": 1723.0,
-          "upper": 1983.4
+          "method": "relflow-2026-11-04",
+          "kind": "model",
+          "elo": 1852.2,
+          "lower": 1772.3,
+          "upper": 1967.1
         },
         {
           "rank": 8,
-          "method": "tabpfn-rel-client-2026-08-15",
-          "kind": "model",
-          "elo": 1790.8,
-          "lower": 1725.3,
-          "upper": 1874.9
+          "method": "rt-j",
+          "kind": "system",
+          "elo": 1849.9,
+          "lower": 1733.2,
+          "upper": 1987.1
         },
         {
           "rank": 9,
           "method": "rt-plurel",
           "kind": "system",
-          "elo": 1783.9,
-          "lower": 1700.2,
-          "upper": 1880.9
+          "elo": 1792.6,
+          "lower": 1707.5,
+          "upper": 1889.5
         },
         {
           "rank": 10,
-          "method": "kurversc-2026-09-03",
-          "kind": "system",
-          "elo": 1769.9,
-          "lower": 1699.4,
-          "upper": 1852.6
+          "method": "tabpfn-rel-client-2026-08-15",
+          "kind": "model",
+          "elo": 1792.6,
+          "lower": 1729.9,
+          "upper": 1872.0
         },
         {
           "rank": 11,
-          "method": "nori-rel",
-          "kind": "model",
-          "elo": 1742.1,
-          "lower": 1661.1,
-          "upper": 1862.3
+          "method": "kurversc-2026-09-03",
+          "kind": "system",
+          "elo": 1777.4,
+          "lower": 1705.9,
+          "upper": 1858.4
         },
         {
           "rank": 12,
-          "method": "tabpfn-rel-local-2026-08-15",
+          "method": "nori-rel",
           "kind": "model",
-          "elo": 1704.6,
-          "lower": 1599.2,
-          "upper": 1782.5
+          "elo": 1746.7,
+          "lower": 1661.1,
+          "upper": 1866.4
         },
         {
           "rank": 13,
-          "method": "graphsage",
+          "method": "tabpfn-rel-local-2026-08-15",
           "kind": "model",
-          "elo": 1654.0,
-          "lower": 1537.6,
-          "upper": 1746.1
+          "elo": 1711.1,
+          "lower": 1605.8,
+          "upper": 1789.3
         },
         {
           "rank": 14,
-          "method": "relgt",
+          "method": "graphsage",
           "kind": "model",
-          "elo": 1561.8,
-          "lower": 1417.3,
-          "upper": 1668.1
+          "elo": 1658.1,
+          "lower": 1536.9,
+          "upper": 1751.8
         },
         {
           "rank": 15,
-          "method": "rdblearn",
+          "method": "relgt",
           "kind": "model",
-          "elo": 1537.8,
-          "lower": 1421.9,
-          "upper": 1627.3
+          "elo": 1564.4,
+          "lower": 1416.2,
+          "upper": 1671.8
         },
         {
           "rank": 16,
           "method": "relgnn-es",
           "kind": "model",
-          "elo": 1536.4,
-          "lower": 1425.6,
-          "upper": 1661.6
+          "elo": 1539.8,
+          "lower": 1422.9,
+          "upper": 1662.3
         },
         {
           "rank": 17,
-          "method": "lightgbm",
+          "method": "rdblearn",
           "kind": "model",
-          "elo": 1368.9,
-          "lower": 1161.1,
-          "upper": 1528.6
+          "elo": 1538.4,
+          "lower": 1427.4,
+          "upper": 1624.8
         },
         {
           "rank": 18,
-          "method": "constant-per-entity",
+          "method": "lightgbm",
           "kind": "model",
-          "elo": 1272.2,
-          "lower": 1072.2,
-          "upper": 1418.3
+          "elo": 1369.2,
+          "lower": 1160.8,
+          "upper": 1526.4
         },
         {
           "rank": 19,
+          "method": "constant-per-entity",
+          "kind": "model",
+          "elo": 1278.9,
+          "lower": 1070.0,
+          "upper": 1431.3
+        },
+        {
+          "rank": 20,
           "method": "constant-global",
           "kind": "model",
           "elo": 1000.0,
           "lower": 835.3,
-          "upper": 1068.3
+          "upper": 1069.4
         }
       ]
     }
