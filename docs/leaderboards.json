@@ -34,7 +34,7 @@
         },
         {
           "rank": 4,
-          "method": "rdblearn-2026-12-04",
+          "method": "rdblearn-latest",
           "kind": "model",
           "elo": 1930.3,
           "lower": 1847.4,
@@ -106,7 +106,7 @@
         },
         {
           "rank": 13,
-          "method": "rdblearn",
+          "method": "rdblearn-2026-08-15",
           "kind": "model",
           "elo": 1538.3,
           "lower": 1434.7,
@@ -175,7 +175,7 @@
         },
         {
           "rank": 5,
-          "method": "rdblearn-2026-12-04",
+          "method": "rdblearn-latest",
           "kind": "model",
           "elo": 1897.8,
           "lower": 1811.1,
@@ -271,7 +271,7 @@
         },
         {
           "rank": 17,
-          "method": "rdblearn",
+          "method": "rdblearn-2026-08-15",
           "kind": "model",
           "elo": 1538.4,
           "lower": 1427.4,

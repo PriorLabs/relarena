@@ -74,7 +74,7 @@ they do not measure variation across training seeds. The plots and tables show t
 | 1 | tabpfn-rel-client-latest | Model | 2081.6 | 1969.6–2248.2 |
 | 2 | relflow-latest | Model | 1995.1 | 1900.6–2138.2 |
 | 3 | tabpfn-rel-client-2026-09-28 | Model | 1956.8 | 1901.5–2046.8 |
-| 4 | rdblearn-2026-12-04 | Model | 1930.3 | 1847.4–2060.6 |
+| 4 | rdblearn-latest | Model | 1930.3 | 1847.4–2060.6 |
 | 5 | tabpfn-rel-local-latest | Model | 1914.1 | 1859.4–1987.7 |
 | 6 | relflow-2026-11-04 | Model | 1870.2 | 1769.7–2004.9 |
 | 7 | tabpfn-rel-client-2026-08-15 | Model | 1806.6 | 1748.8–1880.6 |
@@ -83,7 +83,7 @@ they do not measure variation across training seeds. The plots and tables show t
 | 10 | graphsage | Model | 1673.7 | 1560.3–1770.5 |
 | 11 | relgt | Model | 1585.1 | 1457.3–1698.1 |
 | 12 | relgnn-es | Model | 1540.0 | 1413.8–1659.1 |
-| 13 | rdblearn | Model | 1538.3 | 1434.7–1613.9 |
+| 13 | rdblearn-2026-08-15 | Model | 1538.3 | 1434.7–1613.9 |
 | 14 | lightgbm | Model | 1366.1 | 1181.2–1516.1 |
 | 15 | constant-per-entity | Model | 1275.6 | 1079.7–1426.8 |
 | 16 | constant-global | Model | 1000.0 | 841.6–1066.2 |
@@ -99,7 +99,7 @@ they do not measure variation across training seeds. The plots and tables show t
 | 2 | relflow-latest | Model | 1989.6 | 1901.7–2116.4 |
 | 3 | tabpfn-rel-client-2026-09-28 | Model | 1921.4 | 1860.4–2009.4 |
 | 4 | kurversc-latest | System | 1909.5 | 1837.2–2029.5 |
-| 5 | rdblearn-2026-12-04 | Model | 1897.8 | 1811.1–2016.4 |
+| 5 | rdblearn-latest | Model | 1897.8 | 1811.1–2016.4 |
 | 6 | tabpfn-rel-local-latest | Model | 1883.9 | 1826.5–1960.2 |
 | 7 | relflow-2026-11-04 | Model | 1852.2 | 1772.3–1967.1 |
 | 8 | rt-j | System | 1849.9 | 1733.2–1987.1 |
@@ -111,7 +111,7 @@ they do not measure variation across training seeds. The plots and tables show t
 | 14 | graphsage | Model | 1658.1 | 1536.9–1751.8 |
 | 15 | relgt | Model | 1564.4 | 1416.2–1671.8 |
 | 16 | relgnn-es | Model | 1539.8 | 1422.9–1662.3 |
-| 17 | rdblearn | Model | 1538.4 | 1427.4–1624.8 |
+| 17 | rdblearn-2026-08-15 | Model | 1538.4 | 1427.4–1624.8 |
 | 18 | lightgbm | Model | 1369.2 | 1160.8–1526.4 |
 | 19 | constant-per-entity | Model | 1278.9 | 1070.0–1431.3 |
 | 20 | constant-global | Model | 1000.0 | 835.3–1069.4 |
