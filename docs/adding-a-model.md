@@ -619,3 +619,7 @@ Base RelArena does not require external models. An optional extra may install a
 plugin that depends on core, as `relarena[tabpfn-rel-local]` does. Both consumers
 depend on core; core has no dependency on either consumer. The model does not
 discover plugins during import.
+
+The leaderboard is generated in the dev environment. A plugin whose pins conflict
+with it is listed in `EXTERNAL_METHODS` in `workflows/update_leaderboards.py`
+instead: it ranks under its plain name, with the kind recorded in its results.

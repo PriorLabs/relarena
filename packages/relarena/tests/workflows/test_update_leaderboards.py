@@ -78,7 +78,7 @@ def test__committed_leaderboards__match_results(
 
 def test__plot__hides_lightgbm_without_changing_ratings(generated: ModuleType) -> None:
     results = generated.pd.read_csv(generated.ROOT / "baseline_results/results.csv")
-    board = generated.compute_leaderboard(results)
+    board = generated.build_board(results, None)
     original = board.copy(deep=True)
     fig, ax = generated.plt.subplots()
     try:
@@ -137,15 +137,37 @@ def test__generate__moving_an_alias__only_relabels_rows(
         assert (root / results).read_bytes() == (ROOT / results).read_bytes()
 
 
-def test__generate__unregistered_method__fails_without_writing(
-    generated: ModuleType, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("column", "value"), [("model", "retired-method"), ("kind", "system")]
+)
+def test__generate__inconsistent_method__fails_without_writing(
+    generated: ModuleType, monkeypatch: pytest.MonkeyPatch, column: str, value: str
 ) -> None:
     results = generated.ROOT / "baseline_results/results.csv"
     frame = generated.pd.read_csv(results)
-    frame.loc[frame["model"] == "graphsage", "model"] = "retired-method"
+    frame.loc[frame["model"] == "graphsage", column] = value
     frame.to_csv(results, index=False)
     readme = (generated.ROOT / "README.md").read_bytes()
     monkeypatch.setattr(sys, "argv", ["update_leaderboards.py"])
     with pytest.raises(SystemExit):
         generated.main()
     assert (generated.ROOT / "README.md").read_bytes() == readme
+
+
+def test__generate__external_system__ranks_only_with_systems(
+    generated: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results = generated.ROOT / "baseline_results/results.csv"
+    frame = generated.pd.read_csv(results)
+    frame.loc[frame["model"] == "rt-plurel", "model"] = "external-system"
+    frame.to_csv(results, index=False)
+    monkeypatch.setattr(generated, "EXTERNAL_METHODS", frozenset({"external-system"}))
+    monkeypatch.setattr(sys, "argv", ["update_leaderboards.py"])
+    assert generated.main() == 0
+    models, combined = (
+        (generated.ROOT / "README.md")
+        .read_text()
+        .split("<summary><b>Models + systems leaderboard table</b></summary>")
+    )
+    assert "external-system" not in models
+    assert "| external-system | System |" in combined

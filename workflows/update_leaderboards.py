@@ -3,8 +3,9 @@
 The leaderboard web page fetches docs/leaderboards.json from main, so keep its path
 and fields stable.
 
-Every method in the results must be registered, since labels come from registry
-aliases; run it in the dev environment, which installs the TabPFN-Rel plugin.
+Each method's kind (model or system) comes from the results. Labels come from
+registry aliases, so run it in the dev environment, which installs the TabPFN-Rel
+plugin. Every method must be registered there or listed in EXTERNAL_METHODS.
 """
 
 from __future__ import annotations
@@ -20,11 +21,14 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.patches import Patch
 
-from relarena.evaluation import compute_leaderboard, display_name, method_kind
+from relarena.evaluation import compute_leaderboard, display_name
 from relarena_core.discovery import discover_models
 from relarena_core.registry import registry
 
 ROOT = Path(__file__).resolve().parents[1]
+#: Methods ranked without registering in the dev environment, because their package
+#: pins dependencies that conflict with it. They are labelled by their plain name.
+EXTERNAL_METHODS: frozenset[str] = frozenset()
 START = "<!-- BEGIN GENERATED LEADERBOARDS -->"
 END = "<!-- END GENERATED LEADERBOARDS -->"
 MODEL_COLOR = "#557a95"
@@ -53,7 +57,7 @@ def draw_board(ax: Axes, board: pd.DataFrame, title: str) -> None:
     board = board.loc[board.index != "lightgbm"]
     anchor = float(board.loc["constant-global", "elo"])
     for position, (method, row) in enumerate(board.iterrows()):
-        system = method_kind(method) == "system"
+        system = row["kind"] == "system"
         color = (
             CONSTANT_COLOR
             if method in {"constant-global", "constant-per-entity"}
@@ -122,7 +126,7 @@ def plot_boards(boards: list[tuple[str, pd.DataFrame]]) -> bytes:
             Patch(facecolor=MODEL_COLOR, label="Model"),
             Patch(facecolor=CONSTANT_COLOR, label="Constant predictor"),
         ]
-        if any(any(method_kind(m) == "system" for m in b.index) for _, b in boards):
+        if any((b["kind"] == "system").any() for _, b in boards):
             handles.append(
                 Patch(
                     facecolor="white",
@@ -165,17 +169,32 @@ def plot_boards(boards: list[tuple[str, pd.DataFrame]]) -> bytes:
 
 def board_rows(board: pd.DataFrame) -> list[dict[str, object]]:
     """List a board's rows as shown in the tables, rounded to one decimal."""
+    # Iterate the numeric columns only: a string column would turn the values into
+    # Python floats, which round differently from numpy at .x5 ties.
     return [
         {
             "rank": position,
             "method": method,
-            "kind": method_kind(method),
+            "kind": board.loc[method, "kind"],
             "elo": round(row["elo"], 1),
             "lower": round(row["elo"] - row["elo-"], 1),
             "upper": round(row["elo"] + row["elo+"], 1),
         }
-        for position, (method, row) in enumerate(board.iterrows(), start=1)
+        for position, (method, row) in enumerate(
+            board.drop(columns="kind").iterrows(), start=1
+        )
     ]
+
+
+def build_board(results: pd.DataFrame, kinds: frozenset[str] | None) -> pd.DataFrame:
+    """Rank the methods of the given kinds by Elo, with their kind and display label."""
+    if kinds is not None:
+        results = results[results["kind"].isin(kinds)]
+    board = compute_leaderboard(results).sort_values(
+        "elo", ascending=False, kind="stable"
+    )
+    board["kind"] = board.index.map(dict(zip(results["model"], results["kind"])))
+    return board.rename(index=display_name)
 
 
 def render_board(rows: list[dict[str, object]], title: str) -> str:
@@ -206,9 +225,21 @@ def main() -> int:
     plt.switch_backend("Agg")
     results = pd.read_csv(ROOT / "baseline_results/results.csv")
     discover_models()
-    unregistered = sorted(m for m in results["model"].unique() if m not in registry)
-    if unregistered:
-        parser.error(f"results name unregistered methods: {', '.join(unregistered)}")
+    kind = results.drop_duplicates(["model", "kind"]).set_index("model")["kind"]
+    if bad := sorted(
+        kind.index[kind.index.duplicated() | ~kind.isin(["model", "system"])]
+    ):
+        parser.error(
+            f"results need one kind, model or system, per method: {', '.join(bad)}"
+        )
+    if unknown := sorted(
+        m for m in kind.index if m not in registry and m not in EXTERNAL_METHODS
+    ):
+        parser.error(f"results name unregistered methods: {', '.join(unknown)}")
+    if wrong := sorted(
+        m for m, k in kind.items() if m in registry and registry.kind(m) != k
+    ):
+        parser.error(f"results kind differs from the registry: {', '.join(wrong)}")
     sections = [
         "![Models and models + systems: Elo ratings with 95% bootstrap intervals](docs/leaderboards.png)",
         CAPTION,
@@ -219,11 +250,7 @@ def main() -> int:
         ("Models", frozenset({"model"})),
         ("Models + systems", None),
     ):
-        board = (
-            compute_leaderboard(results, kinds=kinds)
-            .sort_values("elo", ascending=False, kind="stable")
-            .rename(index=display_name)
-        )
+        board = build_board(results, kinds)
         boards.append((title, board))
         sections.append(render_board(board_rows(board), title))
     outputs[ROOT / "docs/leaderboards.png"] = plot_boards(boards)
