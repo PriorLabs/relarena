@@ -101,7 +101,7 @@ RDBLEARN_SPACE = SearchSpace(
 class RDBLearnModel(RelArenaModel):
     """DFS features + a tabular foundation model, tuned over TFM × DFS depth."""
 
-    name = "rdblearn"
+    name = "rdblearn-2026-08-15"
 
     #: Upstream RDBLearn does not refit on train+val; the final fit stays train-only.
     refit_on_full_data = False

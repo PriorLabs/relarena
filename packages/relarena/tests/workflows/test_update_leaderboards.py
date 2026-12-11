@@ -162,7 +162,9 @@ def test__generate__external_system__ranks_only_with_systems(
     frame.loc[frame["model"] == "rt-plurel", "model"] = "external-system"
     frame.to_csv(results, index=False)
     monkeypatch.setattr(
-        generated, "EXTERNAL_METHODS", generated.EXTERNAL_METHODS | {"external-system"}
+        generated,
+        "EXTERNAL_METHODS",
+        generated.EXTERNAL_METHODS | {"external-system": "external-latest"},
     )
     monkeypatch.setattr(sys, "argv", ["update_leaderboards.py"])
     assert generated.main() == 0
@@ -171,5 +173,5 @@ def test__generate__external_system__ranks_only_with_systems(
         .read_text()
         .split("<summary><b>Models + systems leaderboard table</b></summary>")
     )
-    assert "external-system" not in models
-    assert "| external-system | System |" in combined
+    assert "external-latest" not in models
+    assert "| external-latest | System |" in combined
