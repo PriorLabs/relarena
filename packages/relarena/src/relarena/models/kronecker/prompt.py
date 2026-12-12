@@ -16,6 +16,7 @@ LETTERS = "ABCDEFGHIJKLMNOP"
 SYSTEM = (
     "Choose exactly one of the listed options. Reply with only its uppercase letter."
 )
+VALUE_SYSTEM = "Estimate the number the criterion asks for. Reply with only the number."
 
 
 def request(row: dict) -> str:
@@ -30,7 +31,24 @@ def request(row: dict) -> str:
     )
 
 
-def chat(tokenizer: Any, asked: str, images: int = 0, **options: Any) -> Any:
+def value_request(row: dict) -> str:
+    """The user turn for regression: evidence and criterion as JSON, with no options."""
+    return json.dumps(
+        dict(
+            evidence=row["prompt"],
+            criterion=row["criterion"],
+        ),
+        ensure_ascii=False,
+    )
+
+
+def chat(
+    tokenizer: Any,
+    asked: str,
+    images: int = 0,
+    system: str = SYSTEM,
+    **options: Any,
+) -> Any:
     """Apply the chat template, with `images` images before the request.
 
     Templates without a system role get the instruction in the user turn.
@@ -44,21 +62,26 @@ def chat(tokenizer: Any, asked: str, images: int = 0, **options: Any) -> Any:
     }
     try:
         return tokenizer.apply_chat_template(
-            [{"role": "system", "content": SYSTEM}, user(asked)], **settings
+            [{"role": "system", "content": system}, user(asked)], **settings
         )
     except ValueError:
-        return tokenizer.apply_chat_template([user(f"{SYSTEM}\n\n{asked}")], **settings)
+        return tokenizer.apply_chat_template([user(f"{system}\n\n{asked}")], **settings)
 
 
-def prompt_text(tokenizer: Any, asked: str, counts: Sequence[int] = ()) -> str:
+def prompt_text(
+    tokenizer: Any,
+    asked: str,
+    counts: Sequence[int] = (),
+    system: str = SYSTEM,
+) -> str:
     """The prompt as text.
 
     `counts` gives each image's number of tokens: the template writes one
     placeholder per image, which is repeated here that many times.
     """
     if not tokenizer.chat_template:
-        return f"{SYSTEM}\n\n{asked}\n\nAnswer: "
-    text = chat(tokenizer, asked, len(counts), tokenize=False)
+        return f"{system}\n\n{asked}\n\nAnswer: "
+    text = chat(tokenizer, asked, len(counts), system=system, tokenize=False)
     if not counts:
         return text
     sizes = iter(counts)
@@ -80,6 +103,15 @@ def token_ids(tokenizer: Any, row: dict, counts: Sequence[int] = ()) -> list[int
         ]
     # Transformers 5 returns a BatchEncoding unless asked for the token IDs alone.
     return chat(tokenizer, asked, return_dict=False)
+
+
+def value_token_ids(tokenizer: Any, row: dict) -> list[int]:
+    """The regression record's prompt token ids, asking for the number directly."""
+    asked = value_request(row)
+    if not tokenizer.chat_template:
+        text = prompt_text(tokenizer, asked, system=VALUE_SYSTEM)
+        return tokenizer(text, add_special_tokens=True)["input_ids"]
+    return chat(tokenizer, asked, system=VALUE_SYSTEM, return_dict=False)
 
 
 def letter_ids(tokenizer: Any) -> list[int]:

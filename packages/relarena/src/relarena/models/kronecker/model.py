@@ -1,4 +1,4 @@
-"""`kronecker-2b`: Qwen3.5-2B LoRA decision models over relational text.
+"""`kronecker-2b`: Qwen3.5-2B LoRA models over relational text.
 
 The models read each entity's relational history as text. `run` does everything
 inside RelArena's timer: it writes the censored split databases out for the
@@ -15,6 +15,13 @@ hands `run`: its columns and window, its class docstring (the question each prom
 opens with) and its class's `make_table` (the label, which the serializer computes at
 past windows from the censored database's rows before each prediction time).
 
+For binary classification, the model scores the option letters at the last token and
+trains with cross-entropy. For regression, prompts show past labels as numbers and ask
+for the number directly; a `LayerNorm -> Linear(M)` distributional head over hybrid
+training-target knots trains with marginal-normalized MAE-weighted cumulative ordinal
+BCE (`cumulative_ordinal_bce_loss_sum`), and inner validation chooses between the
+discrete knot median (`disc`) and expectation (`exp`) over seed-averaged probabilities.
+
 With STATE set (a directory), finished stages and 30-minute training checkpoints are
 kept there, so an interrupted run resumes; TIMINGS records each stage's seconds.
 """
@@ -25,6 +32,7 @@ import hashlib
 import json
 import multiprocessing
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -80,11 +88,131 @@ CLASSES = [
 ]
 CHECKS, VAL_ROWS, PILOT = 8, 8192, 4096
 HOURS, PREP_HOURS, TRAIN_RATE, SCORE_RATE = 22, 0.75, 18_700, 38_000
+REGRESSION_LORA_RATE, REGRESSION_HEAD_RATE = 6e-5, 3e-4
+REGRESSION_BINS, REGRESSION_TRAIN_RATE = 64, 17_000
 SERIALIZE_WORKERS = 8
 WARMUP, DECAY, TRAIN_TOKENS, SCORE_TOKENS = 0.05, 0.01, 8192, 65536
 CHECKPOINT_SECONDS, LOG_EVERY = 1800, 50
 STATE: Path | None = None
 TIMINGS: dict = {}
+
+
+def fit_knots(values: np.ndarray, max_bins: int = REGRESSION_BINS) -> np.ndarray:
+    """Strictly increasing hybrid knots in float32-distinguishable precision.
+
+    Keeps all exact unique training targets when there are at most `max_bins`, else
+    takes the deduplicated union of `max_bins` empirical quantiles over all rows and
+    `max_bins // 2` quantiles over unique values (preserving zero atoms and tail range).
+    """
+    arr = np.asarray(values, dtype=np.float64)
+    uniq = np.unique(arr.astype(np.float32)).astype(np.float64)
+    if len(uniq) <= max_bins:
+        knots = uniq
+    else:
+        q_all = np.quantile(arr, np.linspace(0.0, 1.0, max_bins))
+        q_uniq = np.quantile(uniq, np.linspace(0.0, 1.0, max(2, max_bins // 2)))
+        knots = np.unique(np.concatenate([q_all, q_uniq]).astype(np.float32)).astype(
+            np.float64
+        )
+    if len(knots) < 2:
+        v = float(knots[0]) if len(knots) == 1 else 0.0
+        knots = np.array([v, v + 1.0], dtype=np.float64)
+    return knots
+
+
+def two_hot_encode(values: np.ndarray, knots: np.ndarray) -> np.ndarray:
+    """Two-hot linear interpolation weights over strictly sorted `knots` (N x M)."""
+    y = np.clip(np.asarray(values, dtype=np.float64), knots[0], knots[-1])
+    idx = np.clip(np.searchsorted(knots, y, side="right") - 1, 0, len(knots) - 2)
+    lo, hi = knots[idx], knots[idx + 1]
+    w_hi = np.clip((y - lo) / (hi - lo), 0.0, 1.0)
+    w_lo = 1.0 - w_hi
+    out = np.zeros((len(y), len(knots)), dtype=np.float32)
+    rows = np.arange(len(y))
+    out[rows, idx] = w_lo.astype(np.float32)
+    out[rows, idx + 1] = w_hi.astype(np.float32)
+    return out
+
+
+def discrete_median_decode(probs: np.ndarray, knots: np.ndarray) -> np.ndarray:
+    """Discrete knot median: first `knots[i]` where cumulative probability >= 0.5."""
+    cdf = np.cumsum(np.asarray(probs, dtype=np.float64), axis=-1)
+    ge = cdf >= 0.5
+    idx = np.where(ge.any(axis=-1), np.argmax(ge, axis=-1), len(knots) - 1)
+    return np.asarray(knots, dtype=np.float64)[idx]
+
+
+def cumbce_interval_weights(targets: np.ndarray, knots: np.ndarray) -> np.ndarray:
+    """Marginal-entropy-normalized interval widths (M - 1,) for cumulative BCE."""
+    p_emp = np.asarray(targets, dtype=np.float64).mean(axis=0)
+    c_emp = np.clip(np.cumsum(p_emp)[:-1], 1e-7, 1.0 - 1e-7)
+    h_emp = -(c_emp * np.log(c_emp) + (1.0 - c_emp) * np.log(1.0 - c_emp))
+    raw_w = np.diff(np.asarray(knots, dtype=np.float64))
+    marg = float((raw_w * h_emp).sum()) or 1.0
+    return (raw_w / marg).astype(np.float32)
+
+
+def cumulative_ordinal_bce_loss_sum(
+    logits: torch.Tensor, targets: torch.Tensor, weights: torch.Tensor
+) -> torch.Tensor:
+    """Sum of MAE-weighted cumulative ordinal BCE losses in stable log-space."""
+    import torch
+
+    log_p = torch.log_softmax(logits, -1)
+    log_c = torch.logcumsumexp(log_p, dim=-1)[:, :-1]
+    log_1mc = torch.logcumsumexp(log_p.flip(-1), dim=-1).flip(-1)[:, 1:]
+    t_cdf = torch.cumsum(targets, dim=-1)[:, :-1].clamp(0.0, 1.0)
+    term1 = torch.where(t_cdf > 0.0, t_cdf * log_c, torch.zeros_like(log_c))
+    term2 = torch.where(t_cdf < 1.0, (1.0 - t_cdf) * log_1mc, torch.zeros_like(log_1mc))
+    bce = -(term1 + term2)
+    return (bce * weights[None, :]).sum()
+
+
+def within_budget(
+    size: dict,
+    train: Split,
+    check: Split,
+    rows: int,
+    test_rows: int,
+    train_rate: float = REGRESSION_TRAIN_RATE,
+) -> dict:
+    """Trim seeds (or shorten the scan on 1 seed) to fit HOURS - PREP_HOURS."""
+    mean = float(train.lengths.mean())
+    epoch = (float(train.lengths.sum()) + rows * mean) / train_rate
+    score = (CHECKS * float(check.lengths.sum()) + test_rows * mean) / SCORE_RATE
+    budget = 3600 * (HOURS - PREP_HOURS)
+    seeds = min(size["seeds"], int(budget // (size["scan"] * epoch + score)))
+    if seeds:
+        return {**size, "seeds": seeds}
+    return {**size, "seeds": 1, "scan": max(1e-3, (budget - score) / epoch)}
+
+
+def select_regression_decoder(
+    seed_probs: dict[int, dict[str, np.ndarray]],
+    targets: np.ndarray,
+    knots: np.ndarray,
+    steps: list[int],
+) -> tuple[str, int, float]:
+    """Pick `(decoder, step, mae)` on seed-averaged inner-val probabilities."""
+    y = np.asarray(targets, dtype=np.float64)
+    seeds = sorted(seed_probs)
+    best_disc: tuple[float, int] | None = None
+    best_exp: tuple[float, int] | None = None
+    for step in steps:
+        key = str(step)
+        if not all(key in seed_probs[s] for s in seeds):
+            continue
+        p_ens = np.mean([seed_probs[s][key].astype(np.float64) for s in seeds], axis=0)
+        mae_disc = float(np.abs(discrete_median_decode(p_ens, knots) - y).mean())
+        mae_exp = float(np.abs((p_ens @ knots) - y).mean())
+        if best_disc is None or mae_disc < best_disc[0]:
+            best_disc = (mae_disc, step)
+        if best_exp is None or mae_exp < best_exp[0]:
+            best_exp = (mae_exp, step)
+    assert best_disc is not None and best_exp is not None
+    if best_exp[0] < best_disc[0]:
+        return "exp", best_exp[1], best_exp[0]
+    return "disc", best_disc[1], best_disc[0]
 
 
 def log(message: str) -> None:
@@ -147,14 +275,16 @@ class Split:
         self.tokens = np.fromfile(folder / f"{name}.tokens.u32", dtype=np.uint32)
         self.offsets = np.fromfile(folder / f"{name}.offsets.i64", dtype=np.int64)
         self.lengths = np.diff(self.offsets)
-        answers, self.option_ids = [], None
+        answers, values, self.option_ids = [], [], None
         with open(folder / f"{name}.meta.jsonl") as rows:
             for line in rows:
                 row = json.loads(line)
                 if self.option_ids is None:
                     self.option_ids = row["option_ids"]
                 answers.append(row.get("answer", 0))
+                values.append(row.get("value", np.nan))
         self.answers = np.asarray(answers, dtype=np.int64)
+        self.values = np.asarray(values, dtype=np.float64)
         if len(self.answers) != len(self.lengths):
             raise ValueError(
                 f"{name}: {len(self.answers)} meta rows for "
@@ -232,6 +362,18 @@ def write_database(
     labels.write_parquet(task_dir / "train.parquet")
 
 
+def _publish(src: Path, dst: Path) -> None:
+    """Publish `src` to `dst` atomically, even across filesystems."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.stat().st_dev == dst.parent.stat().st_dev:
+        os.replace(src, dst)
+        return
+    tmp = dst.with_name(f".{dst.name}.tmp")
+    shutil.copyfile(src, tmp)
+    os.replace(tmp, dst)
+    src.unlink()
+
+
 def encode(
     root: Path,
     task_name: str,
@@ -245,8 +387,8 @@ def encode(
     """`rows` serialized against the database under `root`, and tokenized.
 
     `rows` (entity, time, target) are serialized with the `prompt` settings
-    (PROMPT's keys, and the serializer's `drop`/`drop_entity` column lists); target
-    is None on the masked test table.
+    (PROMPT's keys, the serializer's `drop`/`drop_entity` column lists, and `edges`,
+    `[]` for a regression task); target is None on the masked test table.
     """
     from relarena.models.kronecker import prep
 
@@ -288,7 +430,7 @@ def encode(
                 prompt.get("drop_entity", []),
                 prompt.get("text_cap", 10**9),
                 prompt["cell_cap"],
-                None,
+                prompt.get("edges"),
             ),
         ) as pool,
     ):
@@ -308,7 +450,7 @@ def encode(
     jsonl.unlink()
     # Whole files only, so a resumed run trusts them.
     for suffix in (".tokens.u32", ".offsets.i64", ".meta.jsonl"):
-        os.replace(scratch / f"{cached}{suffix}", out / f"{cached}{suffix}")
+        _publish(scratch / f"{cached}{suffix}", out / f"{cached}{suffix}")
     log(f"tokenized {name}: {info['tokens']:,} tokens, max {info['max_length']:,}")
     return Split(out, cached)
 
@@ -316,10 +458,11 @@ def encode(
 class Trainer:
     """One Qwen3.5-2B with a LoRA reset for each seed.
 
-    Scores are the option letters' logits at the last token.
+    Scores are the option letters' logits at the last token for classification, or
+    the distributional head's logits over hybrid knots for regression.
     """
 
-    def __init__(self, letters: list[int]) -> None:
+    def __init__(self, letters: list[int], regression: bool = False) -> None:
         """Load the model, with the fused LoRA forward and compiled MLPs and norms."""
         import torch
         from peft.tuners.lora import layer as lora_layer
@@ -395,6 +538,10 @@ class Trainer:
         self.letters: list[int] = letters
         self.keys: dict[int, torch.Tensor] = {}
         self.padded: bool | None = None
+        self.regression = regression
+        self.hidden_size = self.model.inner.config.text_config.hidden_size
+        self.head: torch.nn.Module | None = None
+        self.knots: np.ndarray | None = None
         # No step waits on the GPU, so the host queues the next microbatch while the
         # GPU runs this one: copies are pinned and asynchronous, scores are read once
         # per pass, and transformers 5.26's two mask checks (does the batch pad?) read
@@ -456,8 +603,8 @@ class Trainer:
         """`array` on the GPU, copied from pinned memory without waiting."""
         return self.torch.from_numpy(array).pin_memory().cuda(non_blocking=True)
 
-    def logits(self, split: Split, batch: list[int]) -> torch.Tensor:
-        """The option letters' logits at each row's last token, in float32."""
+    def outputs(self, split: Split, batch: list[int]) -> torch.Tensor:
+        """Option-letter or distributional regression logits at the last token."""
         torch = self.torch
         lengths = split.lengths[batch]
         length = int(lengths.max())
@@ -476,28 +623,53 @@ class Trainer:
             ).last_hidden_state
         finally:
             self.padded = None
-        last = hidden[torch.arange(len(batch), device="cuda"), mask.sum(1) - 1]
+        last = hidden[torch.arange(len(batch), device="cuda"), mask.sum(1) - 1].float()
+        if self.regression:
+            assert self.head is not None
+            return self.head(last)
         options = len(split.option_ids)
         if options not in self.keys:
             self.keys[options] = torch.tensor(self.letters[:options], device="cuda")
         weight = self.model.model.get_output_embeddings().weight
-        return last.float() @ weight[self.keys[options]].float().T
+        return last @ weight[self.keys[options]].float().T
 
-    def log_probs(self, split: Split, rows: Iterable[int] | None = None) -> np.ndarray:
-        """Each row's log-probabilities over its options (zero for unscored rows)."""
-        rows = range(len(split.answers)) if rows is None else rows
-        out = np.zeros((len(split.answers), len(split.option_ids)))
+    def scores(
+        self,
+        split: Split,
+        read: Callable[[Split, list[int]], torch.Tensor],
+        rows: Iterable[int] | None = None,
+    ) -> np.ndarray:
+        """Apply `read(split, batch)` over `rows` (all rows by default) in order."""
+        row_list = list(range(len(split.answers))) if rows is None else list(rows)
+        at = {row: i for i, row in enumerate(row_list)}
         scored: list[int] = []
         parts = []
         self.model.model.eval()
         with self.torch.no_grad():
-            for batch in microbatches(list(rows), split.lengths, SCORE_TOKENS):
-                parts.append(self.torch.log_softmax(self.logits(split, batch), -1))
-                scored += batch
+            for batch in microbatches(row_list, split.lengths, SCORE_TOKENS):
+                parts.append(read(split, batch))
+                scored += [at[row] for row in batch]
+        out = np.zeros((len(row_list), *parts[0].shape[1:])) if parts else np.zeros(0)
         if parts:
             out[scored] = self.torch.cat(parts).cpu().numpy()
         self.model.model.train()
         return out
+
+    def log_probs(self, split: Split, rows: Iterable[int] | None = None) -> np.ndarray:
+        """Each row's log-probabilities over its options."""
+        return self.scores(
+            split,
+            lambda part, batch: self.torch.log_softmax(self.outputs(part, batch), -1),
+            rows,
+        )
+
+    def probs(self, split: Split, rows: Iterable[int] | None = None) -> np.ndarray:
+        """Distributional head probabilities over `self.knots` (shape: N x M)."""
+        return self.scores(
+            split,
+            lambda part, batch: self.torch.softmax(self.outputs(part, batch), -1),
+            rows,
+        )
 
     def fit(
         self,
@@ -506,19 +678,52 @@ class Trainer:
         seed: int,
         total: int,
         config: dict,
-        evaluate: Callable[[], float] | None = None,
+        evaluate: Callable[[int], float] | None = None,
         every: int = 0,
     ) -> dict:
-        """Train `total` updates on `split`; `evaluate()` every `every` and at the end.
+        """Train `total` updates on `split`; `evaluate(step)` every `every` and at end.
 
         Checkpoints to STATE/<key>.pt every CHECKPOINT_SECONDS and resumes from it.
-        Returns the validation curve, {update: evaluate()}.
+        Returns the validation curve, {update: evaluate(update)}.
         """
         torch = self.torch
         self.model.reset(seed)
         params = [p for _, p in self.model.trainable()]
+        groups: list[dict] = [{"params": params}]
+        peaks: list[float] = [config["rate"]]
+        dist_targets: np.ndarray | None = None
+        cumbce_weights: torch.Tensor | None = None
+        if self.regression:
+            head_rate = config.get("head_rate", REGRESSION_HEAD_RATE)
+            self.knots = fit_knots(split.values, REGRESSION_BINS)
+            dist_targets = two_hot_encode(split.values, self.knots)
+            cumbce_weights = torch.as_tensor(
+                cumbce_interval_weights(dist_targets, self.knots),
+                dtype=torch.float32,
+                device="cuda",
+            )
+            torch.manual_seed(seed)
+            self.head = torch.nn.Sequential(
+                torch.nn.LayerNorm(self.hidden_size),
+                torch.nn.Linear(self.hidden_size, len(self.knots)),
+            ).to("cuda")
+            with torch.no_grad():
+                prior_bias = np.log(dist_targets.mean(axis=0).astype(np.float64) + 1e-6)
+                prior_bias -= prior_bias.mean()
+                self.head[-1].bias.copy_(
+                    torch.as_tensor(prior_bias, dtype=torch.float32, device="cuda")
+                )
+            log(
+                f"{key}: cumbce head (hybrid) M={len(self.knots)} knots "
+                f"[{self.knots[0]:.5g}, {self.knots[-1]:.5g}], "
+                f"lora_lr={config['rate']:g}, head_lr={head_rate:g}"
+            )
+            head_params = list(self.head.parameters())
+            groups.append({"params": head_params})
+            peaks.append(head_rate)
+            params = params + head_params
         optimizer = torch.optim.AdamW(
-            params,
+            groups,
             lr=config["rate"],
             betas=(0.9, 0.999),
             eps=1e-8,
@@ -541,15 +746,23 @@ class Trainer:
         began, saved_at, losses = time.time(), time.time(), []
         for step in range(start, total):
             rows = order[step].tolist()
-            for group in optimizer.param_groups:
-                group["lr"] = config["rate"] * schedule(step, total, warmup)
+            for group, peak in zip(optimizer.param_groups, peaks, strict=True):
+                group["lr"] = peak * schedule(step, total, warmup)
             loss_sum = torch.zeros((), device="cuda")
             for batch in microbatches(rows, split.lengths, TRAIN_TOKENS):
-                log_p = torch.log_softmax(self.logits(split, batch), -1)
-                answer = self.gpu(split.answers[batch])
-                loss = -log_p[
-                    torch.arange(len(batch), device="cuda"), answer
-                ].sum() / len(rows)
+                out = self.outputs(split, batch)
+                if self.regression:
+                    assert dist_targets is not None and cumbce_weights is not None
+                    target = self.gpu(dist_targets[batch])
+                    loss = cumulative_ordinal_bce_loss_sum(
+                        out, target, cumbce_weights
+                    ) / len(rows)
+                else:
+                    log_p = torch.log_softmax(out, -1)
+                    answer = self.gpu(split.answers[batch])
+                    loss = -log_p[
+                        torch.arange(len(batch), device="cuda"), answer
+                    ].sum() / len(rows)
                 loss.backward()
                 loss_sum += loss.detach()
                 read += int(split.lengths[batch].sum())
@@ -570,8 +783,9 @@ class Trainer:
             if evaluate is not None and (
                 done == total or (every and done % every == 0)
             ):
-                curve[done] = evaluate()
-                log(f"{key}: validation NLL at {done:,}: {curve[done]:.5f}")
+                curve[done] = evaluate(done)
+                metric_name = "MAE" if self.regression else "NLL"
+                log(f"{key}: validation {metric_name} at {done:,}: {curve[done]:.5f}")
             if (
                 saved is not None
                 and time.time() - saved_at > CHECKPOINT_SECONDS
@@ -596,7 +810,7 @@ class Trainer:
 def done(key: str) -> dict | np.ndarray | None:
     """A finished stage's value as `keep` saved it, or None.
 
-    The value is a pick curve (dict) or a seed's test margins (float array).
+    The value is a pick curve (dict) or a seed's test margins/probabilities (array).
     """
     path = None if STATE is None else STATE / f"{key}.npy"
     if path is None or not path.exists():
@@ -609,13 +823,34 @@ def keep(key: str, value: dict | np.ndarray) -> None:
     """Save a finished stage's value to STATE/<key>.npy, a whole file at a time."""
     if STATE is not None:
         with open(STATE / f"{key}.tmp", "wb") as out:
-            np.save(out, np.asarray(value, dtype=object), allow_pickle=True)
+            if isinstance(value, np.ndarray):
+                np.save(out, value, allow_pickle=False)
+            else:
+                np.save(out, np.asarray(value, dtype=object), allow_pickle=True)
         os.replace(STATE / f"{key}.tmp", STATE / f"{key}.npy")
+
+
+def keep_npz(key: str, arrays: dict[str, np.ndarray]) -> None:
+    """Save a dict of numpy arrays to STATE/<key>.npz atomically."""
+    if STATE is not None:
+        tmp = STATE / f"{key}.npz.tmp"
+        with open(tmp, "wb") as out:
+            np.savez(out, **arrays)
+        os.replace(tmp, STATE / f"{key}.npz")
+
+
+def load_npz(key: str) -> dict[str, np.ndarray]:
+    """Load STATE/<key>.npz if present, else return an empty dict."""
+    path = None if STATE is None else STATE / f"{key}.npz"
+    if path is None or not path.exists():
+        return {}
+    with np.load(path) as data:
+        return {k: data[k] for k in data.files}
 
 
 @register_system
 class Kronecker2B(RelArenaSystem):
-    """Qwen3.5-2B LoRA decision models over each entity's history as text.
+    """Qwen3.5-2B LoRA models over each entity's relational history as text.
 
     `time_limit` is not read: the run's size comes from the task alone (`plan`), so a
     run is the same on any GPU and reproducible from its seed; its size classes keep
@@ -623,7 +858,9 @@ class Kronecker2B(RelArenaSystem):
     """
 
     name = "kronecker-2b"
-    supported_task_types = frozenset({TaskType.BINARY_CLASSIFICATION})
+    supported_task_types = frozenset(
+        {TaskType.BINARY_CLASSIFICATION, TaskType.REGRESSION}
+    )
 
     def run(
         self,
@@ -637,165 +874,252 @@ class Kronecker2B(RelArenaSystem):
         """Pick the training length on the inner split, refit, and score the test."""
         import pandas as pd
 
-        task_name = self.run_identity.task
+        task_name = (
+            self.run_identity.task
+            if self.run_identity is not None
+            else type(task).__name__
+        )
         spec = task_spec(task)
         workers = int(os.environ.get("RELARENA_CPUS") or len(os.sched_getaffinity(0)))
-        work = Path(tempfile.mkdtemp(prefix="relarena-"))
-        encoded = STATE or work
         columns = [spec["entity_col"], spec["time_col"], spec["target_col"]]
         since = time.time()
 
+        regression = task.task_type == TaskType.REGRESSION
+        train_rate = REGRESSION_TRAIN_RATE if regression else TRAIN_RATE
         rows = pd.concat(
             [outer_split.train_table.df[columns], outer_split.val_table.df[columns]],
             ignore_index=True,
         )
         size = plan(len(rows))
+        if regression:
+            size["rate"] = REGRESSION_LORA_RATE
+            size["head_rate"] = REGRESSION_HEAD_RATE
         TIMINGS["plan"] = size
         log(f"plan for {len(rows):,} labelled rows: {size}")
         seeds = [42 + 1000 * seed + i for i in range(size["seeds"])]
-        prompt = {**PROMPT, **(CAPS if size["scan"] is None else {})}
+        prompt = {
+            **PROMPT,
+            **(CAPS if size["scan"] is None else {}),
+            **(dict(edges=[]) if regression else {}),
+        }
 
-        trainer, pick = None, None
-        if size["scan"] is not None:
-            inner_rows = inner_split.train_table.df[columns]
-            val = inner_split.eval_table.df[columns]
-            if len(val) > VAL_ROWS:
-                val = val.sample(n=VAL_ROWS, random_state=seed)
-            write_database(
-                work / "inner", inner_split.db_state, spec, task_name, inner_rows
-            )
-            since = timed("write_s", since)
-            train = encode(
-                work / "inner",
-                task_name,
-                spec,
-                inner_rows,
-                prompt,
-                workers,
-                "inner-train",
-                encoded,
-            )
-            check = encode(
-                work / "inner",
-                task_name,
-                spec,
-                val,
-                prompt,
-                workers,
-                "inner-validation",
-                encoded,
-            )
-            since = timed("encode_s", since)
-            trainer = Trainer(self.letters())
-            since = timed("load_s", since)
-            per_epoch = -(-len(train.answers) // size["batch"])
-            total = max(1, round(size["scan"] * per_epoch))
-            curves = []
-            for s in seeds:
-                curve = done(f"pick-{s}")
-                if curve is None:
+        with tempfile.TemporaryDirectory(prefix="relarena-") as tmp_dir:
+            work = Path(tmp_dir)
+            encoded = STATE or work
+            trainer: Trainer | None = None
+            pick: float | None = None
+            dist_decoder = "disc"
 
-                    def evaluate() -> float:
-                        log_p = trainer.log_probs(check)
-                        return float(
-                            -log_p[np.arange(len(check.answers)), check.answers].mean()
-                        )
-
-                    curve = trainer.fit(
-                        f"pick-{s}",
-                        train,
-                        s,
-                        total,
+            if size["scan"] is not None:
+                inner_rows = inner_split.train_table.df[columns]
+                val = inner_split.eval_table.df[columns]
+                if len(val) > VAL_ROWS:
+                    val = val.sample(n=VAL_ROWS, random_state=seed)
+                write_database(
+                    work / "inner", inner_split.db_state, spec, task_name, inner_rows
+                )
+                since = timed("write_s", since)
+                train = encode(
+                    work / "inner",
+                    task_name,
+                    spec,
+                    inner_rows,
+                    prompt,
+                    workers,
+                    "inner-train",
+                    encoded,
+                )
+                check = encode(
+                    work / "inner",
+                    task_name,
+                    spec,
+                    val,
+                    prompt,
+                    workers,
+                    "inner-validation",
+                    encoded,
+                )
+                since = timed("encode_s", since)
+                if regression:
+                    size = within_budget(
                         size,
-                        evaluate,
-                        max(1, round(total / CHECKS)),
+                        train,
+                        check,
+                        len(rows),
+                        len(outer_split.eval_table.df),
+                        train_rate,
                     )
-                    keep(f"pick-{s}", curve)
-                curves.append(curve)
-            steps = sorted(set.intersection(*(set(c) for c in curves)))
-            mean = {step: float(np.mean([c[step] for c in curves])) for step in steps}
-            best = min(mean, key=mean.get)
-            pick = best / per_epoch
-            TIMINGS["pick"] = {"curve": mean, "step": best, "epochs": pick}
-            log(
-                f"length pick: seed-mean validation NLL lowest at update {best:,} "
-                f"= {pick:.3f} epochs"
-            )
-            since = timed("pick_s", since)
+                    seeds = seeds[: size["seeds"]]
+                    TIMINGS["plan"] = size
+                    log(f"within {HOURS - PREP_HOURS} h: {size}")
+                trainer = Trainer(self.letters(), regression=regression)
+                since = timed("load_s", since)
+                per_epoch = -(-len(train.answers) // size["batch"])
+                total = max(1, round(size["scan"] * per_epoch))
+                curves = []
+                seed_val_preds: dict[int, dict[str, np.ndarray]] = {}
+                knots_used = (
+                    fit_knots(train.values, REGRESSION_BINS) if regression else None
+                )
+                for s in seeds:
+                    curve = done(f"pick-{s}")
+                    val_preds = load_npz(f"val-preds-{s}") if regression else {}
+                    if curve is None:
 
-        write_database(work / "outer", outer_split.db_state, spec, task_name, rows)
-        since = timed("write_s", since)
-        test = encode(
-            work / "outer",
-            task_name,
-            spec,
-            outer_split.eval_table.df,
-            prompt,
-            workers,
-            "outer-test",
-            encoded,
-        )
-        if size["scan"] is None:
-            order = np.random.default_rng(seed).permutation(len(rows))
-            pilot = encode(
+                        def evaluate(
+                            step: int,
+                            _s: int = s,
+                            _vp: dict[str, np.ndarray] = val_preds,
+                        ) -> float:
+                            assert trainer is not None
+                            if regression:
+                                assert trainer.knots is not None
+                                probs = trainer.probs(check)
+                                _vp[str(step)] = probs.astype(np.float32)
+                                keep_npz(f"val-preds-{_s}", _vp)
+                                pred_disc = discrete_median_decode(probs, trainer.knots)
+                                return float(np.abs(pred_disc - check.values).mean())
+                            log_p = trainer.log_probs(check)
+                            return float(
+                                -log_p[
+                                    np.arange(len(check.answers)), check.answers
+                                ].mean()
+                            )
+
+                        curve = trainer.fit(
+                            f"pick-{s}",
+                            train,
+                            s,
+                            total,
+                            size,
+                            evaluate,
+                            max(1, round(total / CHECKS)),
+                        )
+                        keep(f"pick-{s}", curve)
+                    curves.append(curve)
+                    if regression:
+                        seed_val_preds[s] = val_preds
+                steps = sorted(set.intersection(*(set(c) for c in curves)))
+                if regression:
+                    assert knots_used is not None
+                    dist_decoder, best, best_mae = select_regression_decoder(
+                        seed_val_preds, check.values, knots_used, steps
+                    )
+                    pick = best / per_epoch
+                    TIMINGS["pick"] = {
+                        "decoder": dist_decoder,
+                        "step": best,
+                        "epochs": pick,
+                        "ens_prob_mae": best_mae,
+                    }
+                    log(
+                        f"length/decoder pick: decoder={dist_decoder} at update "
+                        f"{best:,} = {pick:.3f} epochs (ens_prob MAE {best_mae:.5f})"
+                    )
+                else:
+                    mean = {
+                        step: float(np.mean([c[step] for c in curves]))
+                        for step in steps
+                    }
+                    best = min(mean, key=mean.get)
+                    pick = best / per_epoch
+                    TIMINGS["pick"] = {"curve": mean, "step": best, "epochs": pick}
+                    log(
+                        f"length pick: seed-mean validation NLL lowest at update "
+                        f"{best:,} = {pick:.3f} epochs"
+                    )
+                since = timed("pick_s", since)
+
+            write_database(work / "outer", outer_split.db_state, spec, task_name, rows)
+            since = timed("write_s", since)
+            test = encode(
                 work / "outer",
                 task_name,
                 spec,
-                rows.iloc[order[:PILOT]],
+                outer_split.eval_table.df,
                 prompt,
                 workers,
-                "outer-pilot",
+                "outer-test",
                 encoded,
             )
-            tokens = TRAIN_RATE * (
-                3600 * (HOURS - PREP_HOURS) - test.lengths.sum() / SCORE_RATE
-            )
-            sample = int(tokens / pilot.lengths.mean()) // size["batch"] * size["batch"]
-            log(
-                f"sample: {sample:,} rows of {pilot.lengths.mean():,.0f} mean tokens, "
-                f"{tokens / 1e9:.2f}B tokens"
-            )
-            if sample < len(rows):
-                rows = rows.iloc[order[:sample]].sort_values(
-                    [spec["time_col"], spec["entity_col"]]
+            if size["scan"] is None:
+                order = np.random.default_rng(seed).permutation(len(rows))
+                pilot = encode(
+                    work / "outer",
+                    task_name,
+                    spec,
+                    rows.iloc[order[:PILOT]],
+                    prompt,
+                    workers,
+                    "outer-pilot",
+                    encoded,
                 )
-        train = encode(
-            work / "outer",
-            task_name,
-            spec,
-            rows.reset_index(drop=True),
-            prompt,
-            workers,
-            "outer-train",
-            encoded,
-        )
-        since = timed("encode_s", since)
-        if trainer is None:
-            trainer = Trainer(self.letters())
-            since = timed("load_s", since)
-        per_epoch = -(-len(train.answers) // size["batch"])
-        total = max(1, round(pick * per_epoch)) if pick is not None else per_epoch
-        TIMINGS.update(
-            updates=total,
-            train_rows=len(train.answers),
-            test_rows=len(test.answers),
-            test_tokens=int(test.lengths.sum()),
-            seeds=seeds,
-        )
-        logits = []
-        for s in seeds:
-            margin = done(f"refit-{s}")
-            if margin is None:
-                trainer.fit(f"refit-{s}", train, s, total, size)
-                since = timed("train_s", since)
-                log_p = trainer.log_probs(test)
-                margin = log_p[:, 0] - log_p[:, 1]
-                since = timed("score_s", since)
-                keep(f"refit-{s}", margin)
-            logits.append(margin)
-        # Equal-weight average of the seeds' logits; option 0 is "Yes", the positive
-        # class.
-        return 1 / (1 + np.exp(-np.mean(logits, axis=0)))
+                tokens = train_rate * (
+                    3600 * (HOURS - PREP_HOURS) - test.lengths.sum() / SCORE_RATE
+                )
+                raw_sample = (
+                    int(tokens / pilot.lengths.mean()) // size["batch"] * size["batch"]
+                )
+                sample = max(min(len(rows), size["batch"]), raw_sample)
+                log(
+                    f"sample: {sample:,} rows of {pilot.lengths.mean():,.0f} mean "
+                    f"tokens, {tokens / 1e9:.2f}B tokens"
+                )
+                if sample < len(rows):
+                    rows = rows.iloc[order[:sample]].sort_values(
+                        [spec["time_col"], spec["entity_col"]]
+                    )
+            train = encode(
+                work / "outer",
+                task_name,
+                spec,
+                rows.reset_index(drop=True),
+                prompt,
+                workers,
+                "outer-train",
+                encoded,
+            )
+            since = timed("encode_s", since)
+            if trainer is None:
+                trainer = Trainer(self.letters(), regression=regression)
+                since = timed("load_s", since)
+            per_epoch = -(-len(train.answers) // size["batch"])
+            total = max(1, round(pick * per_epoch)) if pick is not None else per_epoch
+            TIMINGS.update(
+                updates=total,
+                train_rows=len(train.answers),
+                test_rows=len(test.answers),
+                test_tokens=int(test.lengths.sum()),
+                seeds=seeds,
+            )
+            outputs = []
+            for s in seeds:
+                out = done(f"refit-{s}")
+                if out is None:
+                    trainer.fit(f"refit-{s}", train, s, total, size)
+                    since = timed("train_s", since)
+                    if regression:
+                        out = trainer.probs(test).astype(np.float32)
+                    else:
+                        log_p = trainer.log_probs(test)
+                        out = log_p[:, 0] - log_p[:, 1]
+                    since = timed("score_s", since)
+                    keep(f"refit-{s}", out)
+                outputs.append(out)
+            if regression:
+                outer_knots = fit_knots(train.values, REGRESSION_BINS)
+                p_ens = np.mean(
+                    [np.asarray(o, dtype=np.float64) for o in outputs], axis=0
+                )
+                pred = (
+                    p_ens @ outer_knots
+                    if dist_decoder == "exp"
+                    else discrete_median_decode(p_ens, outer_knots)
+                )
+                return np.clip(pred, train.values.min(), train.values.max())
+            # Equal-weight average of the seeds' logits; option 0 is "Yes", the
+            # positive class.
+            return 1 / (1 + np.exp(-np.mean(outputs, axis=0)))
 
     @staticmethod
     def letters() -> list[int]:

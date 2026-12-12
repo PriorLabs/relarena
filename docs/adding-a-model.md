@@ -583,7 +583,7 @@ Complete these steps on the submission branch before merging:
 final-fit columns do not apply. They support binary classification and
 regression, use the `rt` extra, and differ only in the published checkpoint
 they warm-start from. `kronecker-2b` is a `RelArenaSystem` for binary
-classification only, with the `kronecker` extra.
+classification and regression, with the `kronecker` extra.
 
 ## External model packages
 

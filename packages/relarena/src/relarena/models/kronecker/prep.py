@@ -85,10 +85,13 @@ def _serialize_chunk(rows: list[tuple[Any, str, Any]]) -> list[str]:
         built = records.record(entity, when)
         if serialize.EDGES is None:
             option_ids, answer = ["yes", "no"], 0 if label else 1
+        elif not len(serialize.EDGES):
+            # Regression with no bins: the prompt asks for the number itself.
+            built["options"], option_ids, answer = [], [], 0
         else:
             option_ids = [f"bin{i}" for i in range(len(built["options"]))]
             answer = int(serialize.bin_of([label], serialize.EDGES)[0])
-        rec = {
+        rec: dict[str, Any] = {
             "id": f"{entity}@{when:%Y-%m-%d}",
             "prompt": built["prompt"],
             "criterion": built["criterion"],
@@ -96,6 +99,8 @@ def _serialize_chunk(rows: list[tuple[Any, str, Any]]) -> list[str]:
             "option_ids": option_ids,
             "answer": answer,
         }
+        if serialize.EDGES is not None and label is not None:
+            rec["value"] = float(label)
         out.append(json.dumps(rec, ensure_ascii=False) + "\n")
     return out
 
@@ -110,6 +115,7 @@ def _init_tok_worker(model: str, revision: str | None) -> None:
 
 def _tokenize_chunk(lines: list[str]) -> tuple[bytes, list[int], list[str]]:
     from relarena.models.kronecker.prompt import token_ids as encode_record
+    from relarena.models.kronecker.prompt import value_token_ids
 
     tok = _WORKER_TOKENIZER
     tok_parts: list[np.ndarray] = []
@@ -120,7 +126,7 @@ def _tokenize_chunk(lines: list[str]) -> tuple[bytes, list[int], list[str]]:
         if not raw:
             continue
         row = json.loads(raw)
-        ids = encode_record(tok, row)
+        ids = encode_record(tok, row) if row["options"] else value_token_ids(tok, row)
         tok_parts.append(np.asarray(ids, dtype=np.uint32))
         lengths.append(len(ids))
         meta: dict[str, Any] = {
@@ -133,6 +139,8 @@ def _tokenize_chunk(lines: list[str]) -> tuple[bytes, list[int], list[str]]:
             meta["answer"] = row["answer"]
         if "target" in row:
             meta["target"] = row["target"]
+        if "value" in row:
+            meta["value"] = row["value"]
         meta_lines.append(json.dumps(meta, ensure_ascii=False) + "\n")
     joined = np.concatenate(tok_parts).tobytes() if tok_parts else b""
     return joined, lengths, meta_lines

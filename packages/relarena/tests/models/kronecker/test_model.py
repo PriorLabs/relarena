@@ -79,13 +79,13 @@ def _f1_database() -> tuple[Database, pd.DataFrame]:
     return db, rows
 
 
-def test__registry__kronecker__is_a_binary_classification_system() -> None:
+def test__registry__kronecker__supports_classification_and_regression() -> None:
     assert registry.get(NAME) is Kronecker2B
     assert registry.kind(NAME) == "system"
     with pytest.raises(TypeError, match="no harness search space"):
         registry.search_space(NAME)
     assert Kronecker2B.supported_task_types == frozenset(
-        {TaskType.BINARY_CLASSIFICATION}
+        {TaskType.BINARY_CLASSIFICATION, TaskType.REGRESSION}
     )
 
 
@@ -357,3 +357,168 @@ def test__letter_ids__tokenizer__one_distinct_token_per_letter() -> None:
             return [ord(text)] if len(text) == 1 else [0, 0]
 
     assert letter_ids(Letters()) == [ord(letter) for letter in LETTERS]
+
+
+def test__fit_knots__discrete_and_continuous__hybrid_grid() -> None:
+    discrete = np.array([0.0] * 95 + [1.0, 2.0, 5.0, 10.0])
+    assert model.fit_knots(discrete, max_bins=64).tolist() == [0.0, 1.0, 2.0, 5.0, 10.0]
+
+    zero_inflated = np.concatenate([np.zeros(950), np.linspace(1.0, 100.0, 100)])
+    knots = model.fit_knots(zero_inflated, max_bins=64)
+    assert knots[0] == 0.0
+    assert knots[-1] == pytest.approx(100.0)
+    assert np.all(np.diff(knots) > 0)
+    assert 32 <= len(knots) <= 96
+
+    constant = np.full(10, 3.5)
+    assert model.fit_knots(constant).tolist() == [3.5, 4.5]
+
+
+def test__two_hot_encode__targets__exact_linear_interpolation() -> None:
+    knots = np.array([0.0, 1.0, 5.0, 10.0])
+    y = np.array([-2.0, 0.0, 2.0, 7.5, 15.0])
+    enc = model.two_hot_encode(y, knots)
+    assert enc.shape == (5, 4)
+    assert np.allclose(enc.sum(axis=1), 1.0)
+    assert np.allclose(enc @ knots, np.clip(y, 0.0, 10.0))
+    assert enc[2].tolist() == pytest.approx([0.0, 0.75, 0.25, 0.0])
+
+
+def test__discrete_median_decode__probs__exact_knot_median() -> None:
+    knots = np.array([0.0, 1.0, 4.0, 10.0])
+    probs = np.array(
+        [
+            [0.6, 0.2, 0.1, 0.1],
+            [0.2, 0.25, 0.3, 0.25],
+            [0.1, 0.1, 0.1, 0.7],
+        ]
+    )
+    assert model.discrete_median_decode(probs, knots).tolist() == [0.0, 4.0, 10.0]
+
+
+def test__cumbce__prior_logits_and_extreme_logits__normalized_and_finite() -> None:
+    torch = pytest.importorskip("torch")
+    knots = np.array([0.0, 1.0, 4.0, 12.0])
+    y = np.array([0.0, 0.0, 0.5, 2.5, 8.0, 12.0])
+    targets = model.two_hot_encode(y, knots)
+    weights = model.cumbce_interval_weights(targets, knots)
+    p_emp = targets.mean(axis=0).astype(np.float64)
+    prior_logits = torch.tensor(
+        np.broadcast_to(np.log(p_emp + 1e-6), targets.shape).copy(),
+        dtype=torch.float32,
+    )
+    loss_at_prior = model.cumulative_ordinal_bce_loss_sum(
+        prior_logits,
+        torch.from_numpy(targets),
+        torch.from_numpy(weights),
+    ) / len(y)
+    assert float(loss_at_prior) == pytest.approx(1.0, rel=1e-3)
+
+    extreme = torch.tensor([[100.0, -100.0, -100.0, -100.0]], requires_grad=True)
+    loss = model.cumulative_ordinal_bce_loss_sum(
+        extreme,
+        torch.tensor([[0.0, 0.0, 0.0, 1.0]]),
+        torch.from_numpy(weights),
+    )
+    loss.backward()
+    assert torch.isfinite(loss)
+    assert extreme.grad is not None and torch.isfinite(extreme.grad).all()
+
+
+def test__select_regression_decoder__seed_probs__picks_best_decoder_and_step() -> None:
+    knots = np.array([0.0, 1.0, 10.0])
+    seed_probs = {
+        42: {
+            "10": np.array(
+                [[0.6, 0.2, 0.2], [0.6, 0.2, 0.2], [0.6, 0.2, 0.2], [0.0, 0.5, 0.5]]
+            ),
+            "20": np.array(
+                [[0.9, 0.1, 0.0], [0.9, 0.1, 0.0], [0.9, 0.1, 0.0], [0.0, 0.5, 0.5]]
+            ),
+        }
+    }
+    # Continuous interior target 5.0 favors expectation (`exp`) at step 20 (MAE 0.20).
+    decoder, step, mae = model.select_regression_decoder(
+        seed_probs, np.array([0.0, 0.0, 0.0, 5.0]), knots, [10, 20]
+    )
+    assert (decoder, step) == ("exp", 20)
+    assert mae == pytest.approx(0.2)
+
+    # Zero-inflated targets sitting on knots favor discrete median (`disc`, MAE 0.25).
+    decoder_d, step_d, mae_d = model.select_regression_decoder(
+        seed_probs, np.array([0.0, 0.0, 0.0, 1.0]), knots, [10, 20]
+    )
+    assert (decoder_d, step_d) == ("disc", 10)
+    assert mae_d == pytest.approx(0.0)
+
+
+def test__within_budget__token_lengths__caps_seeds_or_shortens_scan() -> None:
+    class FakeSplit:
+        def __init__(self, lengths: np.ndarray) -> None:
+            self.lengths = lengths
+
+    base = dict(batch=32, rate=6e-5, seeds=8, scan=2)
+    train = FakeSplit(np.full(10_000, 8_000, dtype=np.int64))
+    check = FakeSplit(np.full(1_000, 8_000, dtype=np.int64))
+    trimmed = model.within_budget(base, train, check, rows=12_000, test_rows=2_000)
+    assert 1 <= trimmed["seeds"] < 8
+    assert trimmed["scan"] == 2
+
+    huge = FakeSplit(np.full(40_000, 20_000, dtype=np.int64))
+    shortened = model.within_budget(base, huge, check, rows=50_000, test_rows=5_000)
+    assert shortened["seeds"] == 1
+    assert 0.0 < shortened["scan"] < 2.0
+
+
+def test__tokenize_chunk__regression_record__preserves_value_in_split(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Bytes:
+        chat_template = None
+
+        def __call__(self, text: str, add_special_tokens: bool) -> dict:
+            return {"input_ids": list(text.encode())}
+
+    records = [
+        {
+            "id": "0@2020-03-01",
+            "prompt": "driver history",
+            "criterion": "Predict average finishing position.",
+            "options": [],
+            "option_ids": [],
+            "answer": 0,
+            "value": 4.25,
+        },
+        {
+            "id": "1@2020-03-01",
+            "prompt": "masked test row",
+            "criterion": "Predict average finishing position.",
+            "options": [],
+            "option_ids": [],
+            "answer": 0,
+        },
+    ]
+    monkeypatch.setattr(prep, "_WORKER_TOKENIZER", Bytes())
+
+    tokens, lengths, meta = prep._tokenize_chunk(
+        [json.dumps(record) + "\n" for record in records]
+    )
+    (tmp_path / "reg.tokens.u32").write_bytes(tokens)
+    np.cumsum([0, *lengths], dtype=np.int64).tofile(tmp_path / "reg.offsets.i64")
+    (tmp_path / "reg.meta.jsonl").write_text("".join(meta))
+
+    split = model.Split(tmp_path, "reg")
+    assert split.option_ids == []
+    assert split.values[0] == pytest.approx(4.25)
+    assert np.isnan(split.values[1])
+    first = bytes(split.tokens[split.offsets[0] : split.offsets[1]].astype(np.uint8))
+    assert "Estimate the number" in first.decode()
+
+
+def test__publish__file__moves_atomically(tmp_path: Path) -> None:
+    src = tmp_path / "src.bin"
+    dst = tmp_path / "sub" / "dst.bin"
+    src.write_bytes(b"payload")
+    model._publish(src, dst)
+    assert not src.exists()
+    assert dst.read_bytes() == b"payload"
