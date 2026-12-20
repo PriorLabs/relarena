@@ -1,9 +1,4 @@
-"""Tests for the `kronecker-2b` system.
-
-CPU only, with no model download: registration, the run's sizing and batching, and
-the data path from a censored RelBench database to serialized and tokenized rows.
-The fine-tune itself needs a GPU and the Qwen3.5-2B weights.
-"""
+"""CPU tests for Kronecker-2B data preparation, training and prediction rules."""
 
 from __future__ import annotations
 
@@ -316,6 +311,86 @@ def test__serialize_chunk__record__shows_only_rows_before_the_prediction_time(
     assert "pole after" not in record["prompt"]
 
 
+def test__duplicate_groups__matching_partitions__prefers_descriptive_text() -> None:
+    pl = pytest.importorskip("polars")
+    from relarena.models.kronecker import serialize
+
+    frame = pl.DataFrame(
+        {
+            "key": [1, 1, 2, 2, None, None],
+            "code": [10, 10, 20, 20, None, None],
+            "short": ["A", "A", "B", "B", None, None],
+            "name": ["Apple", "Apple", "Berry", "Berry", None, None],
+            "crossed": [1, 2, 1, 2, None, None],
+            "other_nulls": [None, None, 1, 1, 2, 2],
+            "constant": [1, 1, 1, 1, None, None],
+            "also_constant": [2, 2, 2, 2, None, None],
+            "unique": [1, 2, 3, 4, None, None],
+            "also_unique": [4, 3, 2, 1, None, None],
+        }
+    )
+    assert serialize.duplicate_groups(frame, {"key"}) == [["name", "short", "code"]]
+
+
+def test__duplicate_groups__late_mismatch__keeps_both_columns() -> None:
+    pl = pytest.importorskip("polars")
+    from relarena.models.kronecker import serialize
+
+    frame = pl.DataFrame(
+        {"code": [1, 2] * 100_000 + [1], "name": ["A", "B"] * 100_000 + ["B"]}
+    )
+    assert serialize.duplicate_groups(frame, set()) == []
+
+
+def test__serialize__duplicates__fixed_within_each_split(tmp_path: Path) -> None:
+    pytest.importorskip("polars")
+    from relarena.models.kronecker import serialize
+
+    db, rows = _f1_database()
+    spec = model.task_spec(DriverTop3Task.__new__(DriverTop3Task))
+    table = db.table_dict["qualifying"]
+    frame = table.df.copy()
+    frame["code"] = [1, 2, 2, 3, 1, 4]
+    frame["grid"] = [1, 2, 2, 3, 1, 1]  # Matches note only through February.
+    frame["url"] = [f"https://example.org/{n}" for n in frame["code"]]
+    frame["guid"] = [f"{n:032x}" for n in frame["code"]]
+
+    for split, data, expected in (
+        ("inner", frame.iloc[:-1], ["position", "note"]),
+        ("outer", frame, ["position", "note", "grid"]),
+    ):
+        table.df = data
+        root = tmp_path / split
+        model.write_database(root, db, spec, "driver-top3", rows)
+        records = serialize.Records(root, "driver-top3")
+        for date in ("2020-01-01", "2020-03-01", "2020-04-01"):
+            columns = records.decide(pd.Timestamp(date))["columns"]
+            assert columns["qualifying"] == expected
+
+
+def test__serialize__many_distinct_integers__numeric_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("polars")
+    from relarena.models.kronecker import serialize
+
+    db, rows = _f1_database()
+    db.table_dict["qualifying"].df = pd.DataFrame(
+        {
+            "qualifyId": range(1001),
+            "driverId": 0,
+            "date": pd.Timestamp("2020-02-01"),
+            "count": range(1001),
+        }
+    )
+    spec = model.task_spec(DriverTop3Task.__new__(DriverTop3Task))
+    model.write_database(tmp_path, db, spec, "driver-top3", rows)
+    monkeypatch.setattr(serialize, "RULES", {"once", "sparse"})
+    records = serialize.Records(tmp_path, "driver-top3")
+    prompt = records.record(0, pd.Timestamp("2020-03-01"))["prompt"]
+    assert "count: mean 500, min 0, max 1,000" in prompt
+
+
 def test__tokenize_chunk__records__read_back_by_split(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -374,6 +449,62 @@ def test__fit_knots__discrete_and_continuous__hybrid_grid() -> None:
     assert model.fit_knots(constant).tolist() == [3.5, 4.5]
 
 
+def test__dense_knots__training_support__includes_uniform_and_hybrid_grids() -> None:
+    targets = np.array([0.0, 0.0, 1.0, 5.0, 10.0])
+    grid = np.linspace(0.0, 10.0, 129, dtype=np.float32)
+    np.testing.assert_array_equal(model.dense_knots(targets), np.union1d(grid, targets))
+    values = np.arange(1024, dtype=np.float32) ** 2
+    dense = model.dense_knots(values)
+    assert np.isin(model.fit_knots(values, max_bins=256), dense).all()
+    assert np.all(np.diff(dense) > 0)
+
+
+def test__select_length__contiguous_plateaus__averages_seed_ends() -> None:
+    early = {10: [2] * 4, 20: [1, 1, 4, 4], 30: [3] * 4, 40: [2] * 4}
+    late = {10: [5] * 4, 20: [4] * 4, 30: [1] * 4, 40: [4] * 4}
+    assert model.select_length([early])[1] == 20
+    assert model.select_length([late])[1] == 30
+    mean, step = model.select_length([early, late])
+    assert min(mean, key=mean.get) == 30
+    assert step == 25
+
+
+def test__select_length__repeated_entities__clusters_paired_losses() -> None:
+    curve = {10: [2] * 4, 20: [1, 1, 6, 6]}
+    assert model.select_length([curve])[1] == 10
+    assert model.select_length([curve], np.array([5, 5, 9, 9]))[1] == 20
+    assert model.select_length([curve], np.zeros(4))[1] == 10
+
+
+def test__select_length__uneven_checks__preserves_fractional_mean() -> None:
+    curves = [{2: 0.0, 6: 0.1, 7: 1.0}, {2: 10.0, 6: 0.1, 7: 0.0, 8: -1.0}]
+    mean, step = model.select_length(curves)
+    assert list(mean) == [2, 6, 7]
+    assert step == 4.5
+
+
+def test__select_regression_decoder__between_checks__uses_nearest_earlier_tie() -> None:
+    probs = {
+        42: {"1": np.array([[0.9, 0.1]]), "2": np.array([[0.85, 0.15]])},
+        43: {"1": np.array([[0.2, 0.8]]), "2": np.array([[0.9, 0.1]])},
+    }
+    decoder, step, curve = model.select_regression_decoder(
+        probs, np.array([0.1]), np.array([0, 1]), [2, 1]
+    )
+    assert min(curve, key=curve.get) == 2
+    assert (decoder, step) == ("disc", 1.5)
+
+
+def test__select_regression_decoder__paired_errors__selects_plateau_end() -> None:
+    values = {"1": [0.6] * 4, "2": [0.52, 0.52, 0.72, 0.72], "3": [0.61] * 4}
+    probs = {42: {k: np.column_stack([1 - np.array(p), p]) for k, p in values.items()}}
+    decoder, step, curve = model.select_regression_decoder(
+        probs, np.zeros(4), np.array([0, 1]), [1, 2, 3]
+    )
+    assert min(curve, key=curve.get) == 1
+    assert (decoder, step) == ("exp", 2)
+
+
 def test__two_hot_encode__targets__exact_linear_interpolation() -> None:
     knots = np.array([0.0, 1.0, 5.0, 10.0])
     y = np.array([-2.0, 0.0, 2.0, 7.5, 15.0])
@@ -425,7 +556,7 @@ def test__cumbce__prior_logits_and_extreme_logits__normalized_and_finite() -> No
     assert extreme.grad is not None and torch.isfinite(extreme.grad).all()
 
 
-def test__select_regression_decoder__seed_probs__picks_best_decoder_and_step() -> None:
+def test__select_regression_decoder__seed_probs__chooses_mean_or_median() -> None:
     knots = np.array([0.0, 1.0, 10.0])
     seed_probs = {
         42: {
@@ -442,14 +573,14 @@ def test__select_regression_decoder__seed_probs__picks_best_decoder_and_step() -
         seed_probs, np.array([0.0, 0.0, 0.0, 5.0]), knots, [10, 20]
     )
     assert (decoder, step) == ("exp", 20)
-    assert mae == pytest.approx(0.2)
+    assert mae[20] == pytest.approx(0.2)
 
-    # Zero-inflated targets sitting on knots favor discrete median (`disc`, MAE 0.25).
+    # Both checks have zero median error, so the plateau spans both.
     decoder_d, step_d, mae_d = model.select_regression_decoder(
         seed_probs, np.array([0.0, 0.0, 0.0, 1.0]), knots, [10, 20]
     )
-    assert (decoder_d, step_d) == ("disc", 10)
-    assert mae_d == pytest.approx(0.0)
+    assert (decoder_d, step_d) == ("disc", 20)
+    assert mae_d == {10: 0.0, 20: 0.0}
 
 
 def test__within_budget__token_lengths__caps_seeds_or_shortens_scan() -> None:

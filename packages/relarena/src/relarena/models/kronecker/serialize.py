@@ -1,54 +1,8 @@
 # ruff: noqa
-"""Any RelBench entity-classification row as text, from the database and task manifests alone.
+"""Serialize an entity and its related rows for a RelBench prediction.
 
-    python -m relarena.models.kronecker.serialize <database dir> <task> [<entity> <YYYY-MM-DD>]
-
-`model.write_database` writes the censored database in the layout it reads (db/<table>.parquet, manifest.yaml,
-tasks/<task>/, the task manifest being `model.task_spec`).
-
-Nothing here names a table or a column of a particular database. What a record shows:
-- the entity's own row;
-- the rows of every table that points at the entity, each with the rows it points at inlined, and those rows'
-  own parents a step further (grandparents; never the entity's own row again); many rows are summarized
-  (count, dates, windows, numbers, frequent values) and the latest are listed;
-- the rows that point at those rows of the entity's, other than its own (grandchildren);
-- for the latest row of each dated table that points at the entity, each row it points at with the other rows
-  that point at that one in the last WINDOW task windows, at most the latest MANY (siblings: the other rows of
-  the same linked row, such as a team's or a race's);
-- labels whose window closed before the prediction time: the entity's own earlier labels, and those of other
-  entities linked to it through a link table (a table of two or more keys and at most one other column).
-RULES chooses which of grandparents, grandchildren and siblings a record shows, and how it says it; with none
-it is the record of 2026-11-27:
-- question: the record opens with the task's question, so the rows are read knowing what is asked;
-- once: a value that every row of a section shares is written once, and so is one that its listed rows share; a row
-  that several listed rows point at is inlined in full at the first of them, numbered, and named by its table and
-  number at the others;
-- ages: each listed row gives its age in days;
-- windows: beside the mean of one of the table's own numbers over all rows, its mean over each recent span of
-  task windows the section counts rows in;
-- series: one of the table's own numbers also as a line of its latest SERIES values, newest first: a column over
-  time reads more easily along one line than down the listed rows;
-- focus: the task's label query names the tables its label is read from, and detail is kept for those: any other table
-  gets no recent means and no series, and one that points at the entity with more than LISTED rows lists only the
-  latest NEAR after its summary;
-- lasting: siblings only through undated rows (a team lasts; a race is one moment), their rows bare (nothing
-  inlined) and NEAR of them listed: the further from the entity, the less is said;
-- kin: the labels of the other entities whose rows of the last WINDOW windows point at the same undated row
-  (what link tables give, through any table);
-- past: earlier labels (the entity's, and other entities') come from the database, not from the label tables: the
-  task's own label (its RelBench class's make_table) is computed at each of the PAST windows before the prediction
-  time, from the rows dated before it alone. The label tables hold no test labels, so their labels are months old in a training record and years old
-  in a test record; the database's answers are as fresh in every split.
-- sparse: a number column that is zero in most of its table's rows (word counts, rare events, flags) is written
-  sparsely: a row leaves its zero out, and a summary gives such columns' non-zero means on one line per table;
-- unlabelled: no earlier label is shown, neither the entity's own nor its link-table neighbours' (an ablation:
-  what a record does without the stale labels and without the fresh ones).
-Every row of a dated table that a record shows or counts is dated strictly before the prediction time, as
-RelBench's leaderboard requires; undated tables are shown whole. How a table is shown (which columns, which
-are long text, codes or digests) is decided for each prediction time from those same rows. Key columns are
-left out (an identifier says nothing and invites lookup), and so are columns of links (URLs) and number columns
-that only code a text column of the same table; columns of digests or GUIDs are left out of dated tables and shown
-as how many rows share a value in undated ones.
+The split manifest fixes equivalent columns. Each record uses dated rows
+strictly before the prediction time and all rows from undated tables.
 """
 
 import collections
@@ -153,30 +107,62 @@ def numeric(column):
     )  # a yes/no column is summarized by its mean
 
 
-def distinct(column):
-    return column.drop_nulls().n_unique()
+def duplicate_groups(frame, excluded):
+    """Columns in exact one-to-one correspondence across the split, in display preference order."""
+    columns = [c for c in frame.columns if c not in excluded]
+    null_counts = collections.Counter(frame[c].null_count() for c in columns)
+    buckets = collections.defaultdict(list)
+    for c in columns:
+        column = frame[c]
+        nulls = column.null_count()
+        if null_counts[nulls] == 1:
+            continue
+        n = column.n_unique()  # Polars counts null as one distinct value.
+        non_null_values = n - int(nulls > 0)
+        if not 1 < non_null_values < column.count():
+            continue
+        groups = buckets[n, nulls]
+        for group in groups:
+            other = group[0]
+            if nulls and not column.is_null().equals(frame[other].is_null()):
+                continue
+            # With n values on each side, exactly n pairs proves both directions.
+            if frame.n_unique([c, other]) == n:
+                group.append(c)
+                break
+        else:
+            groups.append([c])
+
+    def preference(c):
+        return (
+            frame[c].cast(pl.String).str.len_chars().mean() if wordy(frame[c]) else -1
+        )
+
+    return [
+        sorted(group, key=preference, reverse=True)
+        for groups in buckets.values()
+        for group in groups
+        if len(group) > 1
+    ]
 
 
-def shown(frame, keys, time):
-    """The columns a record shows of a table: not keys, not the time, and not a number that codes a text column
-    (each number goes with one text, and there are about as many numbers as texts)."""
-    columns = [c for c in frame.columns if c not in keys and c != time]
-    words = [c for c in columns if wordy(frame[c])]
-    sample = frame.head(200_000)
-    codes = lambda c, w: (
-        sample.select(c, w).unique().height
-        <= 1.02 * distinct(sample[c])
-        <= 1.25 * 1.02 * distinct(sample[w])
-    )  # noqa: E731
-    coded = {
+def shown(frame, meta):
+    """Show the preferred available column in each group, keeping URL and digest handling separate."""
+    keys = {meta["pkey"], meta["time_col"], *meta["fkeys"]}
+    columns = [
         c
-        for c in columns
-        if c not in words
-        and frame[c].dtype.is_integer()
-        and distinct(sample[c]) > 1
-        and any(codes(c, w) for w in words)
-    }
-    return [c for c in columns if c not in coded]
+        for c in frame.columns
+        if c not in keys and not (wordy(frame[c]) and linked(frame[c]))
+    ]
+    for group in meta.get("duplicates", ()):
+        available = [
+            c
+            for c in group
+            if c in columns and not (wordy(frame[c]) and hashed(frame[c]))
+        ]
+        for c in available[1:]:
+            columns.remove(c)
+    return columns
 
 
 def hashed(column):
@@ -382,7 +368,7 @@ class Records:
         )
 
     def decide(self, when):
-        """How each table is shown at `when`, decided from its rows dated before `when` (undated tables whole)."""
+        """Apply the split's column groups and format values using only history visible at `when`."""
         if when in self.decided:
             return self.decided[when]
         db = {
@@ -391,17 +377,7 @@ class Records:
             else frame
             for name, frame in self.db.items()
         }
-        keys = {
-            name: {m["pkey"], *m["fkeys"]} - {None} for name, m in self.meta.items()
-        }
-        columns = {
-            name: [
-                c
-                for c in shown(db[name], keys[name], m["time_col"])
-                if not (wordy(db[name][c]) and linked(db[name][c]))
-            ]
-            for name, m in self.meta.items()
-        }  # links are left out
+        columns = {name: shown(db[name], m) for name, m in self.meta.items()}
         columns[self.task["entity_table"]] = [
             c
             for c in columns[self.task["entity_table"]]
@@ -430,15 +406,6 @@ class Records:
             for name, m in self.meta.items()
             if len(m["fkeys"]) >= 2 and len(columns[name]) <= 1
         }
-        # Integers with many values are codes, not quantities; digests are shown as how many rows share them.
-        codes = {
-            name: {
-                c
-                for c in cols
-                if db[name][c].dtype.is_integer() and distinct(db[name][c]) > 1000
-            }
-            for name, cols in columns.items()
-        }
         shared = set()
         for name, cols in columns.items():
             for c in [c for c in cols if wordy(db[name][c]) and hashed(db[name][c])]:
@@ -464,7 +431,6 @@ class Records:
             columns=columns,
             text=text,
             links=links,
-            codes=codes,
             digests=shared,
             sparse=sparse,
         )
@@ -740,13 +706,10 @@ class Records:
                 source, original = owner[c]
                 if kept.is_empty() or original in self.text[source]:
                     continue
-                if (
-                    original in self.sparse[source]
-                    and original not in self.codes[source]
-                ):
+                if original in self.sparse[source]:
                     if (mean := float(kept.mean())) != 0:
                         sparse.setdefault(source, []).append(f"{c} {value(mean, CELL)}")
-                elif numeric(kept) and original not in self.codes[source]:
+                elif numeric(kept):
                     lines.append(
                         f"{c}: mean {value(float(kept.mean()), CELL)}, min {value(float(kept.min()), CELL)}, max {value(float(kept.max()), CELL)}"
                     )
@@ -1276,7 +1239,7 @@ class Records:
     def record(self, key, when):
         vars(self).update(
             self.decide(when)
-        )  # columns, text, links, codes, digests and sparse numbers as shown at `when`
+        )  # columns, text, links, digests and sparse numbers as shown at `when`
         criterion = f"{self.task['description']} The window is the {self.span.days} days after the prediction time."
         asked = f"Question: {criterion}\n\n" if "question" in RULES else ""
         return dict(

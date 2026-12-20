@@ -1,29 +1,7 @@
-"""`kronecker-2b`: Qwen3.5-2B LoRA models over relational text.
+"""Kronecker-2B fine-tunes Qwen3.5-2B on serialized relational data.
 
-The models read each entity's relational history as text. `run` does everything
-inside RelArena's timer: it writes the censored split databases out for the
-serializer, serializes and tokenizes the rows on the host's CPUs, sizes the run by the
-task's labelled rows (`plan`), picks a training length on the inner split (tasks under
-500k labelled rows), refits on train ∪ val, and scores the masked test table. Every
-task runs the same procedure with the same prompt settings (PROMPT); nothing is set
-per task. Training is HF/PEFT on one GPU: the Kronecker decision model
-(`decision.py`, flash-linear-attention kernels), LoRA rank 32 on every language-model
-linear with the fused LoRA kernel, TF32 matmuls.
-
-Everything the serializer knows of the task comes from the RelBench task RelArena
-hands `run`: its columns and window, its class docstring (the question each prompt
-opens with) and its class's `make_table` (the label, which the serializer computes at
-past windows from the censored database's rows before each prediction time).
-
-For binary classification, the model scores the option letters at the last token and
-trains with cross-entropy. For regression, prompts show past labels as numbers and ask
-for the number directly; a `LayerNorm -> Linear(M)` distributional head over hybrid
-training-target knots trains with marginal-normalized MAE-weighted cumulative ordinal
-BCE (`cumulative_ordinal_bce_loss_sum`), and inner validation chooses between the
-discrete knot median (`disc`) and expectation (`exp`) over seed-averaged probabilities.
-
-With STATE set (a directory), finished stages and 30-minute training checkpoints are
-kept there, so an interrupted run resumes; TIMINGS records each stage's seconds.
+Kronecker2B.run selects the training length, refits on the combined training
+and validation rows, and scores the masked test table.
 """
 
 from __future__ import annotations
@@ -52,12 +30,6 @@ if TYPE_CHECKING:
     import torch
 
 MODEL, REVISION = "Qwen/Qwen3.5-2B", "15852e8c16360a2fea060d615a32b45270f8a8fc"
-# Every task's prompts: every table and column, the serializer's rules (under
-# "sparse", the zeros of a number column that is zero in most rows go unwritten) and
-# every value whole. The largest class trains on a sample sized by tokens, so its text
-# competes with its rows: there CAPS cut the entity's own values at `text_cap`
-# characters (500, about the 128 tokens rt's text encoder reads) and any other row's at
-# `cell_cap` (120).
 PROMPT = dict(
     rules=[
         "question",
@@ -73,13 +45,7 @@ PROMPT = dict(
     cell_cap=10**9,
 )
 CAPS = dict(text_cap=500, cell_cap=120)
-# Every task's size class, by its labelled rows (train ∪ val): batch, rate, seeds, and
-# the epochs `scan` each seed trains on the inner split while validation is scored
-# CHECKS times (on at most VAL_ROWS rows), before every seed refits on train ∪ val for
-# the length at the seed-mean validation-NLL minimum. The largest has no pick: one pass
-# over a seeded sample sized (by a PILOT-row sample's mean) so that PREP_HOURS, the pass
-# and test scoring take HOURS at the fixed rates TRAIN_RATE and SCORE_RATE (tokens per
-# second on one RTX PRO 6000), so the size follows from the data alone.
+# Upper bounds on the combined training and validation row count.
 CLASSES = [
     (10_000, dict(batch=32, rate=2e-5, seeds=8, scan=6)),
     (50_000, dict(batch=32, rate=2e-5, seeds=8, scan=2)),
@@ -89,16 +55,102 @@ CLASSES = [
 CHECKS, VAL_ROWS, PILOT = 8, 8192, 4096
 HOURS, PREP_HOURS, TRAIN_RATE, SCORE_RATE = 22, 0.75, 18_700, 38_000
 REGRESSION_LORA_RATE, REGRESSION_HEAD_RATE = 6e-5, 3e-4
-REGRESSION_BINS, REGRESSION_TRAIN_RATE = 64, 17_000
-SERIALIZE_WORKERS = 8
+REGRESSION_BINS, REGRESSION_TRAIN_RATE = 256, 17_000
+SERIALIZE_WORKERS = 4
 WARMUP, DECAY, TRAIN_TOKENS, SCORE_TOKENS = 0.05, 0.01, 8192, 65536
 CHECKPOINT_SECONDS, LOG_EVERY = 1800, 50
 STATE: Path | None = None
 TIMINGS: dict = {}
 
 
+def plateau_end(losses: np.ndarray, groups: np.ndarray) -> int:
+    """Find the last consecutive check within one paired SE of the minimum."""
+    best = int(losses.mean(axis=1).argmin())
+    count = int(groups.max()) + 1
+    if count < 2:
+        return best
+    end = best
+    for step in range(best + 1, len(losses)):
+        delta = losses[step] - losses[best]
+        # Repeated rows for one entity form a single cluster.
+        residuals = np.bincount(groups, weights=delta - delta.mean())
+        error = np.linalg.norm(residuals) * np.sqrt(count / (count - 1)) / len(delta)
+        if delta.mean() > error:
+            break
+        end = step
+    return end
+
+
+def select_length(
+    curves: list[dict[int, float | list[float] | np.ndarray]],
+    entities: np.ndarray | None = None,
+) -> tuple[dict[int, float], float]:
+    """Return the mean loss curve and the mean of per-seed plateau ends."""
+    steps = sorted(set.intersection(*(set(curve) for curve in curves)))
+    losses = np.array(
+        [[curve[step] for step in steps] for curve in curves], dtype=np.float64
+    )
+    losses = losses.reshape(len(curves), len(steps), -1)
+    groups = (
+        np.arange(losses.shape[2])
+        if entities is None
+        else np.unique(entities, return_inverse=True)[1]
+    )
+    stops = [steps[plateau_end(seed, groups)] for seed in losses]
+    return dict(zip(steps, losses.mean(axis=(0, 2)).tolist(), strict=True)), float(
+        np.mean(stops)
+    )
+
+
+def discrete_median_decode(probs: np.ndarray, knots: np.ndarray) -> np.ndarray:
+    """Discrete knot median: first `knots[i]` where cumulative probability >= 0.5."""
+    cdf = np.cumsum(np.asarray(probs, dtype=np.float64), axis=-1)
+    ge = cdf >= 0.5
+    idx = np.where(ge.any(axis=-1), np.argmax(ge, axis=-1), len(knots) - 1)
+    return np.asarray(knots, dtype=np.float64)[idx]
+
+
+def select_regression_decoder(
+    seed_probs: dict[int, dict[str, np.ndarray]],
+    targets: np.ndarray,
+    knots: np.ndarray,
+    steps: list[int],
+    entities: np.ndarray | None = None,
+) -> tuple[str, float, dict[int, float]]:
+    """Choose the decoder at the checkpoint nearest the mean plateau end."""
+    targets = np.asarray(targets, dtype=np.float64)
+    knots = np.asarray(knots, dtype=np.float64)
+
+    def errors(probs: np.ndarray) -> tuple[np.ndarray, str]:
+        median = np.abs(discrete_median_decode(probs, knots) - targets)
+        expected = np.abs(probs @ knots - targets)
+        if expected.mean() < median.mean():
+            return expected, "exp"
+        return median, "disc"
+
+    curves = {seed: {} for seed in seed_probs}
+    scores = {}
+    for step in sorted(steps):
+        key = str(step)
+        if not all(key in preds for preds in seed_probs.values()):
+            continue
+        for seed, preds in seed_probs.items():
+            curves[seed][step] = errors(preds[key])[0]
+        probs = [preds[key] for preds in seed_probs.values()]
+        residuals, decoder = errors(np.mean(probs, axis=0, dtype=np.float64))
+        scores[step] = (residuals.mean(), decoder)
+
+    _, length = select_length(list(curves.values()), entities)
+    nearest = min(scores, key=lambda step: abs(step - length))
+    return (
+        scores[nearest][1],
+        length,
+        {step: float(mae) for step, (mae, _) in scores.items()},
+    )
+
+
 def fit_knots(values: np.ndarray, max_bins: int = REGRESSION_BINS) -> np.ndarray:
-    """Strictly increasing hybrid knots in float32-distinguishable precision.
+    """Fit distinct hybrid knots at float32 precision.
 
     Keeps all exact unique training targets when there are at most `max_bins`, else
     takes the deduplicated union of `max_bins` empirical quantiles over all rows and
@@ -120,6 +172,13 @@ def fit_knots(values: np.ndarray, max_bins: int = REGRESSION_BINS) -> np.ndarray
     return knots
 
 
+def dense_knots(values: np.ndarray) -> np.ndarray:
+    """Combine the training-target knots with 129 uniformly spaced values."""
+    knots = fit_knots(values)
+    uniform = np.linspace(knots[0], knots[-1], 129, dtype=np.float32)
+    return np.unique(np.concatenate((knots, uniform)))
+
+
 def two_hot_encode(values: np.ndarray, knots: np.ndarray) -> np.ndarray:
     """Two-hot linear interpolation weights over strictly sorted `knots` (N x M)."""
     y = np.clip(np.asarray(values, dtype=np.float64), knots[0], knots[-1])
@@ -132,14 +191,6 @@ def two_hot_encode(values: np.ndarray, knots: np.ndarray) -> np.ndarray:
     out[rows, idx] = w_lo.astype(np.float32)
     out[rows, idx + 1] = w_hi.astype(np.float32)
     return out
-
-
-def discrete_median_decode(probs: np.ndarray, knots: np.ndarray) -> np.ndarray:
-    """Discrete knot median: first `knots[i]` where cumulative probability >= 0.5."""
-    cdf = np.cumsum(np.asarray(probs, dtype=np.float64), axis=-1)
-    ge = cdf >= 0.5
-    idx = np.where(ge.any(axis=-1), np.argmax(ge, axis=-1), len(knots) - 1)
-    return np.asarray(knots, dtype=np.float64)[idx]
 
 
 def cumbce_interval_weights(targets: np.ndarray, knots: np.ndarray) -> np.ndarray:
@@ -185,34 +236,6 @@ def within_budget(
     if seeds:
         return {**size, "seeds": seeds}
     return {**size, "seeds": 1, "scan": max(1e-3, (budget - score) / epoch)}
-
-
-def select_regression_decoder(
-    seed_probs: dict[int, dict[str, np.ndarray]],
-    targets: np.ndarray,
-    knots: np.ndarray,
-    steps: list[int],
-) -> tuple[str, int, float]:
-    """Pick `(decoder, step, mae)` on seed-averaged inner-val probabilities."""
-    y = np.asarray(targets, dtype=np.float64)
-    seeds = sorted(seed_probs)
-    best_disc: tuple[float, int] | None = None
-    best_exp: tuple[float, int] | None = None
-    for step in steps:
-        key = str(step)
-        if not all(key in seed_probs[s] for s in seeds):
-            continue
-        p_ens = np.mean([seed_probs[s][key].astype(np.float64) for s in seeds], axis=0)
-        mae_disc = float(np.abs(discrete_median_decode(p_ens, knots) - y).mean())
-        mae_exp = float(np.abs((p_ens @ knots) - y).mean())
-        if best_disc is None or mae_disc < best_disc[0]:
-            best_disc = (mae_disc, step)
-        if best_exp is None or mae_exp < best_exp[0]:
-            best_exp = (mae_exp, step)
-    assert best_disc is not None and best_exp is not None
-    if best_exp[0] < best_disc[0]:
-        return "exp", best_exp[1], best_exp[0]
-    return "disc", best_disc[1], best_disc[0]
 
 
 def log(message: str) -> None:
@@ -322,6 +345,8 @@ def write_database(
     import polars as pl
     import yaml
 
+    from relarena.models.kronecker import serialize
+
     (root / "db").mkdir(parents=True, exist_ok=True)
     tables = {}
     for name, table in db.table_dict.items():
@@ -349,6 +374,11 @@ def write_database(
             "time_col": table.time_col,
             "fkeys": dict(table.fkey_col_to_pkey_table),
         }
+        excluded = {table.pkey_col, table.time_col, *table.fkey_col_to_pkey_table}
+        if name == spec["entity_table"]:
+            excluded.add(spec["target_col"])
+        if groups := serialize.duplicate_groups(out, excluded):
+            tables[name]["duplicates"] = groups
     (root / "manifest.yaml").write_text(yaml.safe_dump({"tables": tables}))
     task_dir = root / "tasks" / task_name
     task_dir.mkdir(parents=True, exist_ok=True)
@@ -405,9 +435,10 @@ def encode(
             strict=True,
         )
     )
-    cached = f"{name}-{hashlib.sha256(json.dumps([prompt, tuples], sort_keys=True, default=str).encode()).hexdigest()[:12]}"  # noqa: E501
-    # The same rows and prompt settings, from an earlier attempt: all three files, since
-    # a run stopped while saving its state can leave the small ones without the tokens.
+    digest = hashlib.sha256((root / "manifest.yaml").read_bytes())
+    digest.update(json.dumps([prompt, tuples], sort_keys=True, default=str).encode())
+    cached = f"{name}-{digest.hexdigest()[:12]}"
+    # An interrupted save can leave the small files without the tokens.
     if all(
         (out / f"{cached}{suffix}").exists()
         for suffix in (".tokens.u32", ".offsets.i64", ".meta.jsonl")
@@ -678,7 +709,7 @@ class Trainer:
         seed: int,
         total: int,
         config: dict,
-        evaluate: Callable[[int], float] | None = None,
+        evaluate: Callable[[int], float | list[float]] | None = None,
         every: int = 0,
     ) -> dict:
         """Train `total` updates on `split`; `evaluate(step)` every `every` and at end.
@@ -695,7 +726,8 @@ class Trainer:
         cumbce_weights: torch.Tensor | None = None
         if self.regression:
             head_rate = config.get("head_rate", REGRESSION_HEAD_RATE)
-            self.knots = fit_knots(split.values, REGRESSION_BINS)
+            self.knots = dense_knots(split.values)
+            TIMINGS["dense_knots"] = len(self.knots)
             dist_targets = two_hot_encode(split.values, self.knots)
             cumbce_weights = torch.as_tensor(
                 cumbce_interval_weights(dist_targets, self.knots),
@@ -714,7 +746,7 @@ class Trainer:
                     torch.as_tensor(prior_bias, dtype=torch.float32, device="cuda")
                 )
             log(
-                f"{key}: cumbce head (hybrid) M={len(self.knots)} knots "
+                f"{key}: cumulative BCE head with {len(self.knots)} knots "
                 f"[{self.knots[0]:.5g}, {self.knots[-1]:.5g}], "
                 f"lora_lr={config['rate']:g}, head_lr={head_rate:g}"
             )
@@ -785,7 +817,8 @@ class Trainer:
             ):
                 curve[done] = evaluate(done)
                 metric_name = "MAE" if self.regression else "NLL"
-                log(f"{key}: validation {metric_name} at {done:,}: {curve[done]:.5f}")
+                loss = np.mean(curve[done])
+                log(f"{key}: validation {metric_name} at {done:,}: {loss:.5f}")
             if (
                 saved is not None
                 and time.time() - saved_at > CHECKPOINT_SECONDS
@@ -850,12 +883,7 @@ def load_npz(key: str) -> dict[str, np.ndarray]:
 
 @register_system
 class Kronecker2B(RelArenaSystem):
-    """Qwen3.5-2B LoRA models over each entity's relational history as text.
-
-    `time_limit` is not read: the run's size comes from the task alone (`plan`), so a
-    run is the same on any GPU and reproducible from its seed; its size classes keep
-    it within RelArena's 24 h on one RTX PRO 6000.
-    """
+    """Fine-tune LoRA adapters for binary classification or regression."""
 
     name = "kronecker-2b"
     supported_task_types = frozenset(
@@ -909,6 +937,7 @@ class Kronecker2B(RelArenaSystem):
             trainer: Trainer | None = None
             pick: float | None = None
             dist_decoder = "disc"
+            head = "dense" if regression else "binary"
 
             if size["scan"] is not None:
                 inner_rows = inner_split.train_table.df[columns]
@@ -958,36 +987,32 @@ class Kronecker2B(RelArenaSystem):
                 total = max(1, round(size["scan"] * per_epoch))
                 curves = []
                 seed_val_preds: dict[int, dict[str, np.ndarray]] = {}
-                knots_used = (
-                    fit_knots(train.values, REGRESSION_BINS) if regression else None
-                )
+                knots_used = dense_knots(train.values) if regression else None
                 for s in seeds:
-                    curve = done(f"pick-{s}")
-                    val_preds = load_npz(f"val-preds-{s}") if regression else {}
+                    key = f"pick-{head}-{s}"
+                    curve = done(key)
+                    val_preds = load_npz(key) if regression else {}
                     if curve is None:
 
                         def evaluate(
                             step: int,
-                            _s: int = s,
+                            _key: str = key,
                             _vp: dict[str, np.ndarray] = val_preds,
-                        ) -> float:
+                        ) -> float | list[float]:
                             assert trainer is not None
                             if regression:
                                 assert trainer.knots is not None
                                 probs = trainer.probs(check)
                                 _vp[str(step)] = probs.astype(np.float32)
-                                keep_npz(f"val-preds-{_s}", _vp)
+                                keep_npz(_key, _vp)
                                 pred_disc = discrete_median_decode(probs, trainer.knots)
                                 return float(np.abs(pred_disc - check.values).mean())
                             log_p = trainer.log_probs(check)
-                            return float(
-                                -log_p[
-                                    np.arange(len(check.answers)), check.answers
-                                ].mean()
-                            )
+                            rows_idx = np.arange(len(check.answers))
+                            return (-log_p[rows_idx, check.answers]).tolist()
 
                         curve = trainer.fit(
-                            f"pick-{s}",
+                            key,
                             train,
                             s,
                             total,
@@ -995,39 +1020,24 @@ class Kronecker2B(RelArenaSystem):
                             evaluate,
                             max(1, round(total / CHECKS)),
                         )
-                        keep(f"pick-{s}", curve)
+                        keep(key, curve)
                     curves.append(curve)
                     if regression:
                         seed_val_preds[s] = val_preds
-                steps = sorted(set.intersection(*(set(c) for c in curves)))
+                entities = val[spec["entity_col"]].to_numpy()
                 if regression:
+                    steps = sorted(set.intersection(*(set(c) for c in curves)))
                     assert knots_used is not None
-                    dist_decoder, best, best_mae = select_regression_decoder(
-                        seed_val_preds, check.values, knots_used, steps
-                    )
-                    pick = best / per_epoch
-                    TIMINGS["pick"] = {
-                        "decoder": dist_decoder,
-                        "step": best,
-                        "epochs": pick,
-                        "ens_prob_mae": best_mae,
-                    }
-                    log(
-                        f"length/decoder pick: decoder={dist_decoder} at update "
-                        f"{best:,} = {pick:.3f} epochs (ens_prob MAE {best_mae:.5f})"
+                    dist_decoder, selected, curve = select_regression_decoder(
+                        seed_val_preds, check.values, knots_used, steps, entities
                     )
                 else:
-                    mean = {
-                        step: float(np.mean([c[step] for c in curves]))
-                        for step in steps
-                    }
-                    best = min(mean, key=mean.get)
-                    pick = best / per_epoch
-                    TIMINGS["pick"] = {"curve": mean, "step": best, "epochs": pick}
-                    log(
-                        f"length pick: seed-mean validation NLL lowest at update "
-                        f"{best:,} = {pick:.3f} epochs"
-                    )
+                    curve, selected = select_length(curves, entities)
+                pick = selected / per_epoch
+                TIMINGS["pick"] = {"curve": curve, "step": selected, "epochs": pick}
+                if regression:
+                    TIMINGS["pick"]["decoder"] = dist_decoder
+                log(f"Mean plateau end {selected:,} = {pick:.3f} epochs")
                 since = timed("pick_s", since)
 
             write_database(work / "outer", outer_split.db_state, spec, task_name, rows)
@@ -1094,9 +1104,10 @@ class Kronecker2B(RelArenaSystem):
             )
             outputs = []
             for s in seeds:
-                out = done(f"refit-{s}")
+                key = f"refit-{head}-{s}-{total}"
+                out = done(key)
                 if out is None:
-                    trainer.fit(f"refit-{s}", train, s, total, size)
+                    trainer.fit(key, train, s, total, size)
                     since = timed("train_s", since)
                     if regression:
                         out = trainer.probs(test).astype(np.float32)
@@ -1104,10 +1115,10 @@ class Kronecker2B(RelArenaSystem):
                         log_p = trainer.log_probs(test)
                         out = log_p[:, 0] - log_p[:, 1]
                     since = timed("score_s", since)
-                    keep(f"refit-{s}", out)
+                    keep(key, out)
                 outputs.append(out)
             if regression:
-                outer_knots = fit_knots(train.values, REGRESSION_BINS)
+                outer_knots = dense_knots(train.values)
                 p_ens = np.mean(
                     [np.asarray(o, dtype=np.float64) for o in outputs], axis=0
                 )

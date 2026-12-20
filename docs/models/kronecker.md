@@ -1,83 +1,110 @@
 # Kronecker-2B (OuterProduct)
 
-`kronecker-2b` is OuterProduct's Kronecker-2B, a `RelArenaSystem`: it writes
-each entity's relational history as text and fine-tunes LoRA adapters on
-[Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) (revision `15852e8c`). It
-supports both binary classification and regression (all 21 RelBench v1 tasks).
+## Method
 
-## Procedure
+Kronecker-2B fine-tunes [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B)
+(`15852e8c`) with rank-32 LoRA adapters on every language-model linear layer.
 
-Every task runs the same procedure; nothing is set per task.
+### Relational prompts
 
-- **Prompt.** Every table and column of the censored database, serialized from
-  the rows dated before the prediction time. The prompt opens with the task's
-  question (the RelBench task class's docstring) and shows the task's own label,
-  computed by the task class's `make_table` from the censored rows, at the 20
-  windows before the prediction time. Every value is kept whole, except in the
-  largest size class, which trains on a sample sized by tokens: there the
-  entity's own values are cut at 500 characters and other rows' at 120. A number
-  column that is zero in most of its table's rows has its zeros left out, and
-  summaries give its non-zero mean. Binary classification prompts list Yes/No
-  options and score the option letters at the last token; regression prompts
-  show past labels as numbers and ask for the number directly.
-- **Size classes**, by the task's labelled rows (train ∪ val):
+Each prompt includes the task question, the entity, related records, and
+the task's labels for the preceding 20 windows. The serializer computes
+these labels with the task's `make_table` function. It uses dated rows
+strictly before the prediction time and all rows from undated tables.
 
-  | Labelled rows | Batch | Classification LR | Seeds | Length pick |
-  | --- | --- | --- | --- | --- |
-  | < 10k | 32 | 2e-5 | 8 | up to 6 epochs |
-  | 10k–50k | 32 | 2e-5 | 8 | up to 2 epochs |
-  | 50k–500k | 64 | 3e-5 | 1 | up to 2 epochs |
-  | ≥ 500k | 128 | 4e-5 | 1 | none |
+Within each censored split, the serializer groups columns whose values map
+one-to-one in both directions. Missing values must occur in the same rows.
+Each column must have at least two distinct nonmissing values and at least
+one repeated nonmissing value. The prompt keeps one representative per
+group, preferring text and then longer text on average.
 
-- **Regression head and loss.** A `LayerNorm -> Linear(M)` distributional head
-  over hybrid knots fit strictly on the training targets (all exact unique
-  float32 targets when `<= 64`, else the deduplicated union of 64 empirical
-  quantiles over all rows and 32 quantiles over unique values), with bias
-  initialized to the centered empirical log-prior. Targets are two-hot encoded
-  and trained with marginal-normalized MAE-weighted cumulative ordinal binary
-  cross-entropy (`cumulative_ordinal_bce_loss_sum`), using LoRA peak LR `6e-5`
-  and head peak LR `3e-4` across all size classes.
-- **Length pick on the inner split.** Each seed trains on the inner train table
-  and evaluates 8 times on at most 8,192 validation rows. For classification,
-  the training length is the update with the lowest seed-mean validation NLL.
-  For regression, seeds (or scan epochs on 1 seed) are trimmed to fit the 21.25
-  hour compute budget at 17k training / 38k scoring tokens per second, and inner
-  validation jointly selects the update and decoder (`disc` discrete knot median
-  vs `exp` expectation) minimizing MAE on the seed-averaged predicted
-  probabilities.
-- **Refit on train ∪ val** for that length, measured in epochs. The largest class
-  has no pick: one pass over a seeded sample sized so that preparation, the pass
-  and test scoring take 22 hours at fixed planning rates (18.7k classification /
-  17k regression training and 38k scoring tokens per second), defaulting to the
-  `disc` median decoder for regression.
-- **Prediction.** For classification, the seeds' Yes-versus-No log-odds on the
-  masked test table are averaged with equal weight and passed through a sigmoid.
-  For regression, the seeds' predicted probability distributions over the outer
-  knots are averaged with equal weight, decoded with the selected decoder, and
-  clipped to the training targets' range.
-- No class weights. LoRA rank 32 on every language-model linear, AdamW with 5%
-  linear warmup and linear decay, weight decay 0.01.
-- `time_limit` is not read: the run's size is a function of the task, so a run is
-  the same on any GPU and reproducible from its seed.
+The serializer omits keys and URLs. It omits GUIDs and hashes in dated
+tables and reports only their frequencies in undated tables. Numeric
+summaries include the mean, minimum, and maximum. If more than half the
+observed values are zero, the prompt omits zeros and reports the nonzero mean.
 
-Serialization and tokenization run inside `run`, on the host's CPUs; there is no
-separate cache warmer.
+### Training
 
-## Runtime
+| Training + validation rows | Batch | Classification learning rate | Max seeds | Max validation scan (epochs) |
+|---|---:|---:|---:|---:|
+| <10,000 | 32 | 2e-5 | 8 | 6 |
+| 10,000–49,999 | 32 | 2e-5 | 8 | 2 |
+| 50,000–499,999 | 64 | 3e-5 | 1 | 2 |
+| ≥500,000 | 128 | 4e-5 | 1 | None |
 
-Every task finishes end to end in under 24 hours on one NVIDIA RTX PRO 6000
-Blackwell Server Edition (96 GB), with 8–48 host vCPUs and 96–256 GiB of RAM.
+AdamW uses 0.01 weight decay, 5% linear warmup, and linear decay.
+Classification minimizes cross-entropy on the Yes and No option letters.
 
-## Installation and use
+For regression, a layer normalization and linear projection predict a
+distribution over knots fitted to the training targets. The grid combines
+129 equally spaced points with all distinct targets when there are at most
+256. Otherwise it combines those 129 points with 256 quantiles of all
+targets and 128 quantiles of distinct targets. Duplicate knots are removed.
 
-```bash
-uv sync --all-packages --extra kronecker
-uv run --all-packages --extra kronecker relarena \
-    --model kronecker-2b \
-    --datasets rel-f1 \
-    --tasks driver-top3 \
-    --output kronecker_driver_top3.csv
-```
+Each target distributes its weight linearly between adjacent knots.
+Training minimizes cumulative ordinal binary cross-entropy weighted by
+interval width and normalized by marginal entropy. Peak learning rates
+are 6e-5 for LoRA and 3e-4 for the head. The regression token budget can
+reduce the seed count or shorten the validation scan.
 
-The extra pins the versions the runs were measured with. One CUDA GPU is
-required; the weights download from the Hugging Face Hub on first use.
+### Validation and prediction
+
+Each seed evaluates up to 8,192 validation rows at roughly eight checkpoints.
+Classification uses negative log-likelihood. Regression uses the lower
+mean absolute error of the predicted mean and discrete median at each check.
+
+For each seed, start at its minimum validation loss and advance through
+consecutive checkpoints while the increase stays within one standard
+error of the minimum. The standard error uses paired loss differences
+clustered by entity. Average the resulting update counts across seeds,
+convert to epochs, and refit on training and validation rows together.
+
+Classification averages seed log-odds before applying the sigmoid.
+Regression averages seed probabilities and uses the mean or discrete
+median with lower validation error at the checkpoint nearest the average
+stopping point. Predictions are clipped to the training target range.
+
+At 500,000 rows or more, training uses one pass over a seeded sample sized
+by token count. Prompts cap entity values at 500 characters and related
+values at 120. Regression uses the discrete median.
+
+## Results
+
+### Projected RelArena leaderboard
+
+| Tasks | Rank by normalized loss | Elo | Normalized loss |
+|---|---:|---:|---:|
+| Overall | 1 of 21 | 2119.8 | 0.04338 |
+| Classification | 1 of 21 | 2451.7 | 0.04470 |
+| Regression | 1 of 21 | 2207.5 | 0.04162 |
+
+### Classification
+
+| Task | AUROC ↑ |
+|---|---:|
+| rel-amazon/item-churn | 0.82872 |
+| rel-amazon/user-churn | 0.71260 |
+| rel-avito/user-clicks | 0.64582 |
+| rel-avito/user-visits | 0.67314 |
+| rel-event/user-ignore | 0.87329 |
+| rel-event/user-repeat | 0.80187 |
+| rel-f1/driver-dnf | 0.71248 |
+| rel-f1/driver-top3 | 0.83485 |
+| rel-hm/user-churn | 0.70910 |
+| rel-stack/user-badge | 0.89363 |
+| rel-stack/user-engagement | 0.90876 |
+| rel-trial/study-outcome | 0.78210 |
+
+### Regression
+
+| Task | MAE ↓ |
+|---|---:|
+| rel-amazon/item-ltv | 37.75406 |
+| rel-amazon/user-ltv | 13.64107 |
+| rel-avito/ad-ctr | 0.03148 |
+| rel-event/user-attendance | 0.23353 |
+| rel-f1/driver-position | 3.75505 |
+| rel-hm/item-sales | 0.03527 |
+| rel-stack/post-votes | 0.06219 |
+| rel-trial/site-success | 0.32301 |
+| rel-trial/study-adverse | 25.88958 |
