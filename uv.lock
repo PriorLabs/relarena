@@ -3723,8 +3723,8 @@ requires-dist = [
     { name = "tabpfn", marker = "extra == 'rdblearn-20261204'", specifier = "==10.3.0" },
     { name = "tabpfn-rel", extras = ["api"], marker = "extra == 'tabpfn-rel-api'", specifier = ">=0.0.7" },
     { name = "tabpfn-rel", extras = ["local"], marker = "extra == 'tabpfn-rel-local'", specifier = ">=0.0.7" },
-    { name = "toqan-ds", marker = "extra == 'toqan-ds'", specifier = ">=0.1.0" },
-    { name = "toqan-ds", extras = ["text"], marker = "extra == 'toqan-ds-kumo'", specifier = ">=0.1.0" },
+    { name = "toqan-ds", marker = "extra == 'toqan-ds'", specifier = ">=0.1.1" },
+    { name = "toqan-ds", extras = ["text"], marker = "extra == 'toqan-ds-kumo'", specifier = ">=0.1.1" },
     { name = "torch" },
     { name = "torch-geometric", marker = "extra == 'rdl'", specifier = ">=2.5" },
 ]
@@ -4737,7 +4737,7 @@ wheels = [
 
 [[package]]
 name = "toqan-ds"
-version = "0.1.0"
+version = "0.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "duckdb", version = "1.2.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-8-relarena-kurversc' or extra == 'group-18-relarena-workspace-kurversc' or (extra == 'extra-13-relarena-core-dfs' or extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-rdblearn') and extra == 'extra-8-relarena-rdblearn-20261204' or extra == 'extra-8-relarena-rdblearn-20261204' and extra == 'group-18-relarena-workspace-dev' or extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda'" },
@@ -4749,9 +4749,9 @@ dependencies = [
     { name = "scikit-learn" },
     { name = "scipy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a8/b7/638b2f8d8c84905309d5bf60b3319f308fe0955a2833d5f76c714dfe9595/toqan_ds-0.1.0.tar.gz", hash = "sha256:48535fe39ee7f5237ad8184b4ea05851963bb1df5e2fb2e3d57db254b4d3da60", size = 235119, upload-time = "2026-12-08T08:46:54.355Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/46/65/feea6ec2c2d48dc5aa27476d3d9017812f5d9701d196ea0f49262f0188d3/toqan_ds-0.1.1.tar.gz", hash = "sha256:618d76b010325aef3bd3bcbf89f1659c1f6a7fed683b697829d789af8b3a8fbc", size = 242651, upload-time = "2026-12-21T15:57:25.12Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/37/fd/25bda9d59fb89530dacac7d8401eccc6daa9dd467508579b7e1b68626b5a/toqan_ds-0.1.0-py3-none-any.whl", hash = "sha256:883daf7d420f439d97a76324d9aace1146985f59294ff5ef29271fb71eb56c89", size = 205408, upload-time = "2026-12-08T08:46:51.746Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/e4/3ee97be469a85c56e43f59c2d4cfecca09259ca6f5588a9f4de076322eff/toqan_ds-0.1.1-py3-none-any.whl", hash = "sha256:bff4f7640c0847feefe23f12d0aae5ca1927021f467e6295516bfdb2bfd149fa", size = 206472, upload-time = "2026-12-21T15:57:26.258Z" },
 ]
 
 [package.optional-dependencies]

@@ -238,6 +238,7 @@ def _fit_toqan_plans(
         train_count=len(ex_fit),
         max_features=None,
         preset="v3",
+        filter_target_names=False,  # Task labels are separate from feature tables.
         **schema_kw,
     )
     df_fit = dfs_res.features.reset_index(drop=True)
@@ -248,6 +249,7 @@ def _fit_toqan_plans(
             "key_columns": [ent_col],
             "train_count": len(ex_fit),
             "backend": text_backend,
+            "filter_target_names": False,
             "device": resolve_device_safe(device),
             "seed": seed,
             **schema_kw,
