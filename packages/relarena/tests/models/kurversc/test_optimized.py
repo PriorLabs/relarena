@@ -57,22 +57,21 @@ def splits() -> tuple[SimpleNamespace, InnerSplit, OuterSplit]:
 def test__optimized__exports_distinct_snapshots_and_aligns_keys(
     splits: tuple, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
-    pytest.importorskip("kurversc")
+    pytest.importorskip("kurversc.submission")
     import pyarrow.parquet as pq
 
     task, inner, outer = splits
     if kind == "regression":
         task.task_type = TaskType.REGRESSION
     values = [0.8, 0.2] if kind == "classification" else [-1.0, 4.0]
-    monkeypatch.setenv("KURVERSC_OPTIMIZED", sys.executable)
     monkeypatch.setenv("KURVERSC_HISTORY_DIR", "untrusted")
     outputs = []
 
     def worker(cmd: list[str], **kwargs: Any) -> None:
         assert kwargs["check"] and 0 < kwargs["timeout"] <= 60
         assert "KURVERSC_HISTORY_DIR" not in kwargs["env"]
-        assert cmd[0] == sys.executable
-        assert cmd[5:] == [
+        assert cmd[:3] == [sys.executable, "-m", "kurversc.submission"]
+        assert cmd[7:] == [
             "--seed",
             "0",
             "--portable",
@@ -131,11 +130,11 @@ def test__optimized__rejects_unsupported_inputs_before_fitting(
         system.run(task, inner_split=inner, outer_split=outer, seed=1)
     with pytest.raises(TimeoutError):
         system.run(task, inner_split=inner, outer_split=outer, seed=0, time_limit=0)
-    monkeypatch.setenv("KURVERSC_OPTIMIZED", "missing-worker-executable")
-    with pytest.raises(FileNotFoundError, match="KURVERSC_OPTIMIZED"):
-        system.run(task, inner_split=inner, outer_split=outer, seed=0)
-    pytest.importorskip("kurversc")
-    monkeypatch.setenv("KURVERSC_OPTIMIZED", sys.executable)
+    with monkeypatch.context() as missing:
+        missing.setitem(sys.modules, "kurversc.submission", None)
+        with pytest.raises(ImportError, match="pip install -U kurversc"):
+            system.run(task, inner_split=inner, outer_split=outer, seed=0)
+    pytest.importorskip("kurversc.submission")
     outer.eval_table.df[task.target_col] = [1, 0]
     with pytest.raises(ValueError, match="held-out target"):
         system.run(task, inner_split=inner, outer_split=outer, seed=0)

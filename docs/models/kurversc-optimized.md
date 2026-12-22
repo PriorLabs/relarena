@@ -4,24 +4,28 @@
 Use the dated identifier to run this submission. The [September](kurversc.md)
 and [October](kurversc-staged.md) registrations remain available by date.
 
-## Run from a source checkout
+## Installation
 
-The RelArena process uses the existing `kurversc` extra to export the two
-censored splits in the version-2 Parquet format. Only the forecast worker
-fits models. Install it separately to preserve the historical registrations
-and allow the worker to use pandas 3 while RelArena uses pandas 2.
-
-Run these commands from the repository root with Python 3.12 and uv. The
-[worker requirements](kurversc-optimized-requirements.txt) pin the public
-[KurveRSC commit](https://github.com/kurveai/kurversc/tree/fb65cb7abb2ba7e01939827194f2c8db5f8e8851)
-and GraphReduce 1.10.25. Both installations happen before the benchmark.
+In an existing RelArena environment, install KurveRSC 0.3.0 or later.
 
 ```bash
-uv sync --locked --all-packages --group cpu --extra kurversc --python 3.12
-uv venv --python 3.12 .venv/kurversc-worker
-uv pip install --python .venv/kurversc-worker/bin/python \
-  -r docs/models/kurversc-optimized-requirements.txt
-export KURVERSC_OPTIMIZED="$PWD/.venv/kurversc-worker/bin/kurversc-optimized"
+pip install kurversc
+```
+
+KurveRSC installs GraphReduce and CatBoost automatically. The adapter runs
+the forecast in a fresh process using the same Python interpreter. The
+historical `kurversc` extra in this checkout targets the October registration.
+If your index still serves 0.2.0, install the [0.3.0 source tree](https://github.com/kurveai/kurversc)
+with `pip install .` from its root in the same environment.
+
+## Run from a source checkout
+
+From the RelArena repository root, create a clean CPU environment and run
+the two example tasks with uv.
+
+```bash
+uv sync --locked --all-packages --no-dev --group cpu --python 3.12
+uv pip install kurversc
 
 OMP_NUM_THREADS=1 uv run --no-sync relarena \
   --model kurversc-2026-12-21 --seed 0 --datasets rel-f1 \
@@ -61,14 +65,14 @@ data on exit and propagates worker failures.
 
 ## Local comparison before maintainer reproduction
 
-The local Elo comparison adds the [21 author-measured scores](https://github.com/kurveai/kurversc/blob/fb65cb7abb2ba7e01939827194f2c8db5f8e8851/docs/kurversc-0.3.0/benchmark.csv)
-as one dated system to the [published results at 80788a2](https://github.com/PriorLabs/relarena/blob/80788a220d846011a4e5e7f8e873673f4aea2b91/baseline_results/results.csv).
+The local Elo comparison adds the [21 author-measured scores](https://github.com/kurveai/kurversc/blob/main/docs/kurversc-0.3.0/benchmark.csv)
+as one dated system to the [published results](../../baseline_results/results.csv) as of December 21, 2026.
 It uses `relarena.evaluation.compute_leaderboard` on the combined rows with
 the default constant-global anchor. It retains all 20 published entries,
 including both older KurveRSC versions. The 95% bootstrap intervals for the top two entries overlap.
 Maintainers will determine the official scores and runtime on benchmark hardware.
 
-The [resource figure](https://github.com/kurveai/kurversc/blob/fb65cb7abb2ba7e01939827194f2c8db5f8e8851/output/figures/kurversc-task-resources.png)
+The [resource figure](https://github.com/kurveai/kurversc/blob/main/output/figures/kurversc-task-resources.png)
 compares the [October registration's reproduction](kurversc-staged-resources.md)
 with the four-thread December run. The December measurements cover the
 forecast worker, excluding input export and external scoring. RelArena times

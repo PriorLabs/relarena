@@ -1,16 +1,15 @@
-"""Run KurveRSC 0.3.0 on masked RelArena splits in its own Python environment.
+"""Run KurveRSC 0.3.0 on masked splits with one installation.
 
-The existing KurveRSC extra exports the version-2 protocol. The worker uses
-a different pandas and GraphReduce stack, installed as documented in
-docs/models/kurversc-optimized.md. RelArena alone scores the returned vector.
+The same package exports the version-2 protocol and runs the forecast in
+a subprocess under the current interpreter. RelArena alone scores the result.
 """
 
 from __future__ import annotations
 
 import copy
 import os
-import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import replace
@@ -100,18 +99,14 @@ class KurveRSC20261221System(RelArenaSystem):
             return seconds
 
         remaining()
-        worker = shutil.which(
-            os.environ.get("KURVERSC_OPTIMIZED", "kurversc-optimized")
-        )
-        if not worker:
-            raise FileNotFoundError(
-                "Set KURVERSC_OPTIMIZED to the installed kurversc-optimized "
-                "executable. See docs/models/kurversc-optimized.md."
-            )
         try:
+            from kurversc.submission import require_engine
             from kurversc.task_context import PredictionTask, TaskContext
         except ImportError as exc:
-            raise ImportError("Install relarena[kurversc] for split export") from exc
+            raise ImportError(
+                "KurveRSC 0.3.0 or later is required. Run 'pip install -U kurversc'."
+            ) from exc
+        require_engine()
 
         identity = self.run_identity
         definition = PredictionTask(
@@ -147,7 +142,9 @@ class KurveRSC20261221System(RelArenaSystem):
             manifest = context.export(Path(scratch) / "input")
             output = Path(scratch) / "output"
             command = [
-                worker,
+                sys.executable,
+                "-m",
+                "kurversc.submission",
                 "--context",
                 str(manifest),
                 "--output",
@@ -166,7 +163,7 @@ class KurveRSC20261221System(RelArenaSystem):
                 "12GiB",
                 "--auto-history",
             ]
-            # Keep the harness's Python packages and thread pools out of the worker.
+            # Limit nested thread pools and ignore inherited search overrides.
             env = {k: v for k, v in os.environ.items() if not k.startswith("KURVERSC_")}
             env.pop("PYTHONPATH", None)
             env.update(
