@@ -61,14 +61,12 @@ data on exit and propagates worker failures.
 
 ## Local comparison before maintainer reproduction
 
-The figure adds the [21 author-measured scores](https://github.com/kurveai/kurversc/blob/fb65cb7abb2ba7e01939827194f2c8db5f8e8851/docs/kurversc-0.3.0/benchmark.csv)
+The local Elo comparison adds the [21 author-measured scores](https://github.com/kurveai/kurversc/blob/fb65cb7abb2ba7e01939827194f2c8db5f8e8851/docs/kurversc-0.3.0/benchmark.csv)
 as one dated system to the [published results at 80788a2](https://github.com/PriorLabs/relarena/blob/80788a220d846011a4e5e7f8e873673f4aea2b91/baseline_results/results.csv).
 It uses `relarena.evaluation.compute_leaderboard` on the combined rows with
 the default constant-global anchor. It retains all 20 published entries,
-including both older KurveRSC versions. The leading intervals overlap.
+including both older KurveRSC versions. The 95% bootstrap intervals for the top two entries overlap.
 Maintainers will determine the official scores and runtime on benchmark hardware.
-
-![Local combined Elo estimates for all 21 entries with 95% bootstrap intervals](kurversc-optimized-elo.png)
 
 The [resource figure](https://github.com/kurveai/kurversc/blob/fb65cb7abb2ba7e01939827194f2c8db5f8e8851/output/figures/kurversc-task-resources.png)
 compares the [October registration's reproduction](kurversc-staged-resources.md)
