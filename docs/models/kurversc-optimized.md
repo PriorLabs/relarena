@@ -15,8 +15,9 @@ pip install kurversc
 KurveRSC installs GraphReduce and CatBoost automatically. The adapter runs
 the forecast in a fresh process using the same Python interpreter. The
 historical `kurversc` extra in this checkout targets the October registration.
-If your index still serves 0.2.0, install the [0.3.0 source tree](https://github.com/kurveai/kurversc)
-with `pip install .` from its root in the same environment.
+If your index still serves 0.2.0, run `pip install .` in the KurveRSC
+checkout containing the [0.3.0 packaging update](https://github.com/kurveai/kurversc/pull/15)
+using that same environment.
 
 ## Run from a source checkout
 
