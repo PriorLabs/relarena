@@ -14,6 +14,7 @@ _BASELINES = {
     "graphsage",
     "kurversc-2026-09-03",
     "kurversc-2026-10-22",
+    "kurversc-2026-12-21",
     "lightgbm",
     "nori-rel",
     "rdblearn-2026-08-15",
@@ -36,8 +37,8 @@ class BlockBackends(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.split('.')[0] in {{
             'fastdfs', 'tabpfn', 'tabpfn_client', 'torch_geometric',
-            'torch_frame', 'relational_transformer', 'graphreduce', 'lightgbm',
-            'synthefy_nori', 'relflow',
+            'torch_frame', 'relational_transformer', 'graphreduce', 'kurversc',
+            'lightgbm', 'synthefy_nori', 'relflow',
         }}:
             raise ModuleNotFoundError(fullname, name=fullname)
         return None
