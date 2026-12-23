@@ -35,8 +35,8 @@ Report:
 
 Lenses:
 
-- **Generality** (sections 1 and 2): the full trigger table with firing counts per task,
-  the search space, tier cut-offs against `references/task-sizes.md`, thresholds.
+- **Generality** (sections 1 and 2): the full trigger table with firing counts per task and
+  per database, the search space, tier cut-offs against `references/task-sizes.md`, thresholds.
 - **Leakage** (section 3): every data path, the censoring equivalence run with its control,
   the transduction check, pinned downloads.
 - **Packaging and runtime** (sections 4 and 5): pins against the lock, the wheel against its

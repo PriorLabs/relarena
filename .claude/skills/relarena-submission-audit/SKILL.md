@@ -33,7 +33,7 @@ before the reproduction run.
 List every discrete rule in the shipped path: the adapter, its recipes, and the pinned
 upstream package where it holds the logic. Number the rows:
 
-| # | Trigger | Action when it fires | Tasks fired (n/21, which) |
+| # | Trigger | Action when it fires | Tasks fired (n/21, which) | Databases (n/7) |
 
 - "Action" says in plain words what the rule does to features, targets or predictions.
 - Count firings from the code first. If a count depends on data, ask the author for
@@ -43,6 +43,9 @@ upstream package where it holds the logic. Number the rows:
   weights; checks that run for one task type only; compute settings keyed on task identity
   that change training; a different mechanism per size tier. The narrower the trigger and
   the more arbitrary the action, the more justification it needs.
+- Cut-offs: a rule that fires on at most 2 of 21 tasks, or on only 1 of 7 databases, needs
+  revision unless well argued in general terms. Exactly 3 tasks across at least 2 databases is
+  borderline: flag it.
 - Code the submission switches off still gets its own row if the pinned package ships it
   on by default.
 - Model or system: feature engineering routed by task type, or internal selection over many
