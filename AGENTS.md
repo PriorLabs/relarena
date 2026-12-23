@@ -46,6 +46,12 @@ vendoring, tests) and — for methods with expensive CPU pre-processing — a
 public cache-warm script. `models/lightgbm/` is the smallest complete example
 to copy.
 
+## Reviewing a submission
+
+Audit a model or system submission with the checklist in
+[.claude/skills/relarena-submission-audit/SKILL.md](.claude/skills/relarena-submission-audit/SKILL.md).
+Contributors can run it on their own submission before they open the PR.
+
 ## Refactor-friendly structure rules
 
 Module docstrings should explain what the file is used for and, when useful,
