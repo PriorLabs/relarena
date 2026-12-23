@@ -38,7 +38,7 @@ prerelease-package = { fastdfs = "explicit", rdblearn = "explicit" }
 # The September fastdfs cutoff has passed. fastdfs, rdblearn, and hopkeeper are
 # pinned exactly by the rdblearn-20261204 extra, including pre-releases newer
 # than the rolling window.
-exclude-newer-package = { relflow = false, relational-transformer = false, graphreduce = false, kurversc = false, tabpfn-rel = false, tabpfn-client = false, fastdfs = false, rdblearn = false, hopkeeper = false, certifi = "0 days" }
+exclude-newer-package = { relflow = false, relational-transformer = false, graphreduce = false, kurversc = false, tabpfn-rel = false, tabpfn-client = false, toqan-ds = false, fastdfs = false, rdblearn = false, hopkeeper = false, certifi = "0 days" }
 conflicts = [
     # Specifying this conflict avoids uv trying to resolve the pypi and cpu versions
     # of torch simultaneously.
