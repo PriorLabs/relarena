@@ -60,6 +60,7 @@ def _init_serialize_worker(
     text_cap: int = 10**9,
     cell_cap: int = 120,
     edges: list[float] | None = None,
+    records: Any = None,
 ) -> None:
     global _WORKER_RECORDS
     os.environ["POLARS_MAX_THREADS"] = "1"
@@ -71,8 +72,9 @@ def _init_serialize_worker(
     serialize.TEXT = int(text_cap)
     serialize.CELL = int(cell_cap)
     serialize.RULES = set(rules)
-    records = serialize.Records(Path(db_root_str), task, ("train",))
-    _drop_table_columns(records, set(drop_cols), set(drop_entity_cols or ()))
+    if records is None:
+        records = serialize.Records(Path(db_root_str), task, ("train",))
+        _drop_table_columns(records, set(drop_cols), set(drop_entity_cols or ()))
     _WORKER_RECORDS = records
 
 

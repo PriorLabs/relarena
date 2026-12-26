@@ -71,8 +71,10 @@ values at 120. Regression uses the discrete median.
 ## Running Kronecker
 
 The registered system is `kronecker-2b`. Run from the workspace root on
-Linux with a CUDA GPU supporting BF16. Set `RELARENA_CPUS` to the number
-of tokenizer workers.
+Linux with a CUDA GPU supporting BF16. The serializer builds the tables
+and row indexes once per split. Up to 16 local processes share read-only
+memory mappings of those files. `RELARENA_CPUS` sets the worker limit for
+serialization and tokenization.
 
 ```sh
 uv run --locked --package relarena --extra kronecker relarena --model kronecker-2b --datasets rel-hm --tasks user-churn --output results.csv

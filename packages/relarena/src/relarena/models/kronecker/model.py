@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import multiprocessing
 import os
 import shutil
 import sys
@@ -57,7 +56,6 @@ CHECKS, VAL_ROWS, PILOT = 8, 8192, 4096
 HOURS, PREP_HOURS, TRAIN_RATE, SCORE_RATE = 22, 0.75, 18_700, 38_000
 REGRESSION_LORA_RATE, REGRESSION_HEAD_RATE = 6e-5, 3e-4
 REGRESSION_BINS, REGRESSION_TRAIN_RATE = 256, 17_000
-SERIALIZE_WORKERS = 4
 WARMUP, DECAY, TRAIN_TOKENS, SCORE_TOKENS = 0.05, 0.01, 8192, 65536
 CHECKPOINT_SECONDS, LOG_EVERY = 1800, 50
 STATE: Path | None = None
@@ -423,7 +421,7 @@ def encode(
     (PROMPT's keys, the serializer's `drop`/`drop_entity` column lists, and `edges`,
     `[]` for a regression task); target is None on the masked test table.
     """
-    from relarena.models.kronecker import prep
+    from relarena.models.kronecker import prep, shared
 
     targets = (
         rows[spec["target_col"]].tolist()
@@ -449,30 +447,18 @@ def encode(
         for suffix in (".tokens.u32", ".offsets.i64", ".meta.jsonl")
     ):
         return Split(out, cached)
+    workers = shared.worker_count(workers)
     scratch = root / "encoded"
     scratch.mkdir(exist_ok=True)
     jsonl = scratch / f"{name}.jsonl"
     began = time.time()
     with (
         jsonl.open("w") as lines,
-        multiprocessing.get_context("spawn").Pool(
-            processes=min(SERIALIZE_WORKERS, max(1, workers // 2)),
-            initializer=prep._init_serialize_worker,
-            initargs=(
-                str(root),
-                task_name,
-                prompt["rules"],
-                prompt.get("drop", []),
-                prompt.get("drop_entity", []),
-                prompt.get("text_cap", 10**9),
-                prompt["cell_cap"],
-                prompt.get("edges"),
-            ),
-        ) as pool,
+        shared.pool(root, task_name, prompt, tuples, workers) as pool,
     ):
         count = 0
         for chunk in pool.imap(
-            prep._serialize_chunk, prep._iter_chunks(tuples, 256), chunksize=2
+            prep._serialize_chunk, prep._iter_chunks(tuples, 256), chunksize=1
         ):
             lines.writelines(chunk)
             count += len(chunk)

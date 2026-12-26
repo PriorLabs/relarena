@@ -1089,9 +1089,7 @@ class Records:
             import duckdb
             import pandas as pd
 
-            if self.sql is None:  # every table as a DuckDB relation, handed over once
-                # make_table queries DuckDB's default connection, one per serialize worker: DuckDB's defaults (every
-                # core, 80% of the host's memory) are per connection.
+            if self.sql is None:
                 duckdb.execute("SET threads = 1")
                 duckdb.execute("SET memory_limit = '8GB'")
                 self.sql = {
