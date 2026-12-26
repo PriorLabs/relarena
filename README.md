@@ -528,6 +528,7 @@ registering a method works without its extra installed.
 | `tabpfn-rel-api` | TabPFN-Rel (API) | DFS locally, fit and predict server-side; no GPU needed |
 | `graphsage`, `relgnn`, `relgt` | GraphSAGE, RelGNN, RelGT | need PyG sampling wheels, see below |
 | `rt` | [RT-PluRel, RT-J](docs/models/rt.md) | Linux x86-64 wheel, see below |
+| `kronecker` | [Kronecker-2B](docs/models/kronecker.md) | LoRA fine-tuning of Qwen3.5-2B; binary classification and regression, one CUDA GPU |
 | `leaderboard`, `plots` | (reporting only) | source checkout only, `bencheval` comes from git |
 
 **GNN baselines: the PyG sampling wheels are not in the extras.** `graphsage`, `relgnn`, and
@@ -654,6 +655,7 @@ as an experimental final-fit variant.
 | `relgt` | RelGT | relational transformer | model | report | best-validation checkpoint | `relgt` |
 | `rt-plurel` | [RT-PluRel](docs/models/rt.md) | pretrained relational transformer, fine-tuned per task | **system** | report | train + val | `rt` |
 | `rt-j` | [RT-J](docs/models/rt.md) | pretrained relational transformer, fine-tuned per task | **system** | 21 tasks | train + val | `rt` |
+| `kronecker-2b` | [Kronecker-2B (OuterProduct)](docs/models/kronecker.md) | Qwen3.5-2B LoRA over relational text | **system** | 21 tasks | train + val | `kronecker` |
 
 The report presents `relgnn-es` simply as **RelGNN**, because that published-style
 best-validation-checkpoint regime performed better in our runs. The regular `relgnn` identifier

@@ -116,6 +116,15 @@ nori-rel = ["relarena-core[dfs]==0.0.7", "synthefy-nori[text]==0.20.1"]
 # publishes a stable-ABI (abi3-py311) wheel. GPU strongly recommended -- a
 # fine-tune on CPU is not a practical run.
 rt = ["relational-transformer==1.10.0"]
+# Kronecker uses CUDA, LoRA and relational prompts.
+kronecker = [
+    "transformers==5.26.0",
+    "peft==0.22.0",
+    "flash-linear-attention==0.6.1",
+    "polars==1.43.2",
+    "duckdb>=1.5.0",
+    "torchvision",
+]
 # TabArena-style leaderboard aggregation (ELO / win-rate / rank / normalized
 # loss). bencheval is TabArena's standalone leaderboard package — no
 # AutoGluon/torch dependency. See relarena/evaluation/leaderboard.py.
