@@ -291,7 +291,7 @@ def test__compute_leaderboard__with_reference__ranks_reported_as_baselines() -> 
     board = compute_leaderboard(pd.read_csv(path), reference=reference)
     # reference methods rank alongside the reproduced models, none dropped
     assert {"graphsage_MR", "rdblearn_MR"}.issubset(board.index)
-    assert {"graphsage", "rdblearn"}.issubset(board.index)
+    assert {"graphsage", "rdblearn-2026-08-15"}.issubset(board.index)
 
 
 def test__method_kind__cold_process__reports_the_registered_kind() -> None:

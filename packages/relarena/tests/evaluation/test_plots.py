@@ -42,7 +42,7 @@ def _result(
 
 def _dense_results(n_tasks_per_type: int = 3) -> pd.DataFrame:
     rows = []
-    for i, model in enumerate(["constant-global", "lightgbm", "rdblearn"]):
+    for i, model in enumerate(["constant-global", "lightgbm", "rdblearn-2026-08-15"]):
         for t in range(n_tasks_per_type):
             rows.append(
                 _result(
@@ -138,7 +138,7 @@ def test__write_leaderboard_plots__alias__labels_every_plot_with_it(
 
     discover_models()
     monkeypatch.setattr(registry, "_aliases", {})
-    registry.register_alias("rdblearn-latest", "rdblearn")
+    registry.register_alias("rdblearn-latest", "rdblearn-2026-08-15")
     labels: list[set[str]] = []
     heatmap = sns.heatmap
     winrate = BenchmarkEvaluator.plot_winrate_matrix

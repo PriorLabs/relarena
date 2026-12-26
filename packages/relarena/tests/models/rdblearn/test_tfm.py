@@ -22,7 +22,7 @@ prefixes = ('tabpfn_rel', 'tabpfn', 'tabpfn_client', 'fastdfs')
 loaded = [name for name in sys.modules
           if any(name == p or name.startswith(p + '.') for p in prefixes)]
 assert not loaded, loaded
-assert registry.get('rdblearn') is RDBLearnModel
+assert registry.get('rdblearn-2026-08-15') is RDBLearnModel
 assert set(tfm.TFM_REGISTRY) == {'tabpfn-v2', 'tabpfn-v2.5'}
 """
     subprocess.run([sys.executable, "-c", code], check=True)

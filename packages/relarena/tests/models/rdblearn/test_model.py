@@ -20,9 +20,9 @@ from relarena_core.tfm import TFMSpec
 
 
 def test_registered_under_name_rdblearn() -> None:
-    assert "rdblearn" in registry
-    assert registry.get("rdblearn") is RDBLearnModel
-    assert registry.search_space("rdblearn") is RDBLEARN_SPACE
+    assert "rdblearn-2026-08-15" in registry
+    assert registry.get("rdblearn-2026-08-15") is RDBLearnModel
+    assert registry.search_space("rdblearn-2026-08-15") is RDBLEARN_SPACE
 
 
 def test_default_is_first_tfm_at_depth_2() -> None:
