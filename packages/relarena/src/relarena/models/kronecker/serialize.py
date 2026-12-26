@@ -11,8 +11,7 @@ import inspect
 import itertools
 import re
 import statistics
-import sys
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -81,7 +80,7 @@ def ranges(edges):
 
 
 def summary(labels):
-    """What some labels say together: the share positive, or a regression task's mean."""
+    """Return the positive rate or the regression mean."""
     return (
         f"mean {value(float(np.mean(labels)), CELL)}"
         if EDGES is not None
@@ -147,27 +146,23 @@ def duplicate_groups(frame, excluded):
 
 
 def shown(frame, meta):
-    """Show the preferred available column in each group, keeping URL and digest handling separate."""
+    """Select one visible column per group after excluding keys, URLs and digests."""
     keys = {meta["pkey"], meta["time_col"], *meta["fkeys"]}
     columns = [
         c
         for c in frame.columns
-        if c not in keys and not (wordy(frame[c]) and linked(frame[c]))
+        if c not in keys
+        and not (wordy(frame[c]) and (linked(frame[c]) or hashed(frame[c])))
     ]
     for group in meta.get("duplicates", ()):
-        available = [
-            c
-            for c in group
-            if c in columns and not (wordy(frame[c]) and hashed(frame[c]))
-        ]
+        available = [c for c in group if c in columns]
         for c in available[1:]:
             columns.remove(c)
     return columns
 
 
 def hashed(column):
-    """A column of hexadecimal digests or GUIDs (anonymized or random values): only how many rows share a value says
-    anything."""
+    """Identify hexadecimal digests and GUIDs in the non-null sample."""
     sample = column.drop_nulls().cast(pl.String).head(1000)
     return (
         len(sample) > 0
@@ -178,7 +173,7 @@ def hashed(column):
 
 
 def linked(column):
-    """A column of links (URLs): an address, not something the row says."""
+    """Identify columns of URLs."""
     sample = column.drop_nulls().cast(pl.String).head(1000)
     return (
         len(sample) > 0
@@ -238,23 +233,6 @@ def value(v, most):
         return f"{v:,.0f}" if v.is_integer() else f"{v:.4g}"
     text = " ".join(str(v).split())
     return text if len(text) <= most else text[:most].rsplit(" ", 1)[0] + " […]"
-
-
-def tasks(root, task):
-    """The task's three tables one after another, with each row's split."""
-    return pl.concat(
-        [
-            pl.read_parquet(Path(root) / "tasks" / task / f"{s}.parquet").with_columns(
-                split=pl.lit(s)
-            )
-            for s in ("train", "val", "test")
-        ]
-    )
-
-
-def sample(table, n=200):
-    """`n` rows, the same rows pandas' DataFrame.sample(n, random_state=0) draws."""
-    return table[np.random.RandomState(0).choice(table.height, n, replace=False)]
 
 
 def labeller(path):
@@ -325,12 +303,11 @@ class Records:
             self.db,
             self.labels,
             self.decided,
-            self.shared,
             self.sorted,
             self.answered,
             self.latest_past,
             self.sql,
-        ) = db, labels, {}, {}, {}, {}, {}, None
+        ) = db, labels, {}, {}, {}, {}, None
         self.index = {
             (name, column): lookup(db[name][column])
             for name, m in self.meta.items()
@@ -406,17 +383,6 @@ class Records:
             for name, m in self.meta.items()
             if len(m["fkeys"]) >= 2 and len(columns[name]) <= 1
         }
-        shared = set()
-        for name, cols in columns.items():
-            for c in [c for c in cols if wordy(db[name][c]) and hashed(db[name][c])]:
-                if self.meta[name][
-                    "time_col"
-                ]:  # a count over every row of a dated table would include later rows
-                    cols.remove(c)
-                else:
-                    shared.add((name, c))
-                    if (name, c) not in self.shared:
-                        self.shared[name, c] = dict(db[name][c].value_counts().rows())
         sparse = {
             name: {
                 c
@@ -431,7 +397,6 @@ class Records:
             columns=columns,
             text=text,
             links=links,
-            digests=shared,
             sparse=sparse,
         )
         return self.decided[when]
@@ -460,7 +425,7 @@ class Records:
             lines[-1] += ": no row dated before the prediction time"
         else:
             lines += [
-                f"{c}: {self.show(name, c, own[c], TEXT if c in self.text[name] else CELL)}"
+                f"{c}: {value(own[c], TEXT if c in self.text[name] else CELL)}"
                 for c in self.columns[name]
                 if own[c] is not None
                 and str(own[c]).strip()
@@ -503,14 +468,9 @@ class Records:
             lines += self.kin(key, when)
         return "\n".join(lines)
 
-    def show(self, table, c, v, most):
-        if (table, c) in self.digests:
-            return f"shared by {self.shared[table, c].get(v, 0):,} {table} rows"
-        return value(v, most)
-
     def cells(self, row, owner, most):
         return " | ".join(
-            f"{c}: {self.show(t, x, row[c], most)}"
+            f"{c}: {value(row[c], most)}"
             for c, (t, x) in owner.items()
             if row[c] is not None
             and str(row[c]).strip()
@@ -731,11 +691,7 @@ class Records:
                         )
                 else:
                     top = counts(words(kept))
-                    repeated = (
-                        [(v, n) for v, n in top if n > 1]
-                        if owner[c] not in self.digests
-                        else []
-                    )  # values that occur once say nothing in a summary
+                    repeated = [(v, n) for v, n in top if n > 1]
                     lines.append(
                         f"{c}: {len(top):,} distinct"
                         + (
@@ -877,11 +833,7 @@ class Records:
                     continue
                 seen.add((parent, latest[c]))
                 name = next(
-                    (
-                        x
-                        for x in self.columns[parent]
-                        if wordy(self.db[parent][x]) and (parent, x) not in self.digests
-                    ),
+                    (x for x in self.columns[parent] if wordy(self.db[parent][x])),
                     None,
                 )
                 label = (
@@ -993,15 +945,16 @@ class Records:
         lines = [
             f"## labels known before the prediction time of other {self.task['entity_table']} sharing a {parent} row"
         ]
-        groups = list(
-            zip(
-                self.db[parent][name].gather(at).to_list() if name else found.to_list(),
-                ([p] for p in found.to_list()),
-                strict=True,
+        if len(found) > LINKS:
+            groups = [(f"any of its {len(found):,} {parent} rows", found.to_list())]
+        else:
+            labels = (
+                self.db[parent][name].gather(at).to_list() if name else found.to_list()
             )
-        )
-        if len(groups) > LINKS:
-            groups = [(f"any of its {len(groups):,} {parent} rows", found.to_list())]
+            groups = [
+                ("(empty)" if label is None else value(label, 60), [p])
+                for label, p in zip(labels, found.to_list(), strict=True)
+            ]
         latest_map = self.latest_past_map(when) if "past" in RULES else None
         for label, ids in groups:
             linked = np.concatenate(
@@ -1033,7 +986,6 @@ class Records:
                     )
                     if len(found)
                 ]
-            label = "(empty)" if label is None else value(label, 60)
             lines.append(
                 f"- {label}: {len(seen):,} labelled, {summary(seen)}"
                 if seen
@@ -1239,7 +1191,7 @@ class Records:
     def record(self, key, when):
         vars(self).update(
             self.decide(when)
-        )  # columns, text, links, digests and sparse numbers as shown at `when`
+        )  # columns, text, links and sparse numbers as shown at `when`
         criterion = f"{self.task['description']} The window is the {self.span.days} days after the prediction time."
         asked = f"Question: {criterion}\n\n" if "question" in RULES else ""
         return dict(
@@ -1247,45 +1199,3 @@ class Records:
             criterion=criterion,
             options=["Yes", "No"] if EDGES is None else ranges(EDGES),
         )
-
-
-if __name__ == "__main__":
-    import os
-
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    from transformers import AutoTokenizer
-
-    from relarena.models.kronecker.prompt import prompt_text, request
-
-    # One record exactly as the model reads it (chat template, thinking off): the row of any split given by an
-    # entity and a date, else the training row of a 200-row sample whose length is nearest the sample's median.
-    root, task, *pick = sys.argv[1:]
-    records = Records(root, task)
-    e, t, y = (
-        records.task["entity_col"],
-        records.task["time_col"],
-        records.task["target_col"],
-    )
-    tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen3.5-2B")
-    text = lambda r: prompt_text(tokenizer, request(records.record(r[e], r[t])))  # noqa: E731
-    table = tasks(root, task)
-    drawn = list(sample(table).iter_rows(named=True))
-    tokens = np.array([len(tokenizer(text(r))["input_ids"]) for r in drawn])
-    if pick:
-        row = table.filter(
-            (pl.col(e).cast(pl.String) == pick[0])
-            & (pl.col(t) == datetime.fromisoformat(pick[1]))
-        ).row(0, named=True)
-    else:
-        train = [i for i, r in enumerate(drawn) if r["split"] == "train"]
-        row = drawn[
-            train[int(np.abs(tokens[train] - np.median(tokens[train])).argmin())]
-        ]
-    shown = text(row)
-    print(shown)
-    print(
-        f"\nRECORD {row[e]}@{row[t]:%Y-%m-%d} | LABEL {y} = {row[y]} | TOKENS {len(tokenizer(shown)['input_ids']):,}"
-    )
-    print(
-        f"tokens over 200 rows of all splits: median {int(np.median(tokens))}, 90% {int(np.quantile(tokens, 0.9))}, max {tokens.max()}"
-    )

@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Iterator
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -413,6 +414,8 @@ def encode(
     workers: int,
     name: str,
     out: Path,
+    *,
+    backbone: tuple[str, str] = (MODEL, REVISION),
 ) -> Split:
     """`rows` serialized against the database under `root`, and tokenized.
 
@@ -436,7 +439,9 @@ def encode(
         )
     )
     digest = hashlib.sha256((root / "manifest.yaml").read_bytes())
-    digest.update(json.dumps([prompt, tuples], sort_keys=True, default=str).encode())
+    digest.update(
+        json.dumps([backbone, prompt, tuples], sort_keys=True, default=str).encode()
+    )
     cached = f"{name}-{digest.hexdigest()[:12]}"
     # An interrupted save can leave the small files without the tokens.
     if all(
@@ -477,7 +482,7 @@ def encode(
                     f"({count / (time.time() - began):,.0f} rows/s)"
                 )
     log(f"serialized {name}: {len(tuples):,} rows in {time.time() - began:,.0f}s")
-    info = prep._pretokenize_file(jsonl, scratch, cached, MODEL, REVISION, workers)
+    info = prep._pretokenize_file(jsonl, scratch, cached, *backbone, workers)
     jsonl.unlink()
     # Whole files only, so a resumed run trusts them.
     for suffix in (".tokens.u32", ".offsets.i64", ".meta.jsonl"):
@@ -487,11 +492,16 @@ def encode(
 
 
 class Trainer:
-    """One Qwen3.5-2B with a LoRA reset for each seed.
+    """Train a LoRA adapter for each seed.
 
     Scores are the option letters' logits at the last token for classification, or
     the distributional head's logits over hybrid knots for regression.
     """
+
+    microbatches = staticmethod(microbatches)
+    train_tokens = TRAIN_TOKENS
+    score_tokens = SCORE_TOKENS
+    fused_adam: bool | None = None
 
     def __init__(self, letters: list[int], regression: bool = False) -> None:
         """Load the model, with the fused LoRA forward and compiled MLPs and norms."""
@@ -526,11 +536,7 @@ class Trainer:
         def forward(
             self: lora_layer.Linear, x: torch.Tensor, *args, **kwargs
         ) -> torch.Tensor:
-            """PEFT's LoRA Linear forward for one plain adapter, compiled around it.
-
-            Its casts, dropout, scaling and add are compiled around the two matmuls
-            (1.19× a training step, same numerics).
-            """
+            """Apply one LoRA adapter with fused casts, dropout and scaling."""
             names = [n for n in self.active_adapters if n in self.lora_A]
             if (
                 args
@@ -560,9 +566,6 @@ class Trainer:
 
         self.torch = torch
         self.model = DecisionModel(Recipe(), "cuda")
-        # Each decoder layer's MLP and norms compiled: 1.11–1.12× a training step on
-        # hm and stack rows; the gated delta nets stay on fla's Triton kernels and
-        # attention on SDPA.
         for layer in self.model.inner.language_model.layers:
             for part in ("mlp", "input_layernorm", "post_attention_layernorm"):
                 getattr(layer, part).compile(dynamic=True)
@@ -573,11 +576,7 @@ class Trainer:
         self.hidden_size = self.model.inner.config.text_config.hidden_size
         self.head: torch.nn.Module | None = None
         self.knots: np.ndarray | None = None
-        # No step waits on the GPU, so the host queues the next microbatch while the
-        # GPU runs this one: copies are pinned and asynchronous, scores are read once
-        # per pass, and transformers 5.26's two mask checks (does the batch pad?) read
-        # `padded`, set from the host's row lengths, instead of the mask on the GPU.
-        # Same masks, same numerics.
+        # Mask construction uses the host-side row lengths.
         import transformers.masking_utils as masking
 
         text = sys.modules[type(self.model.inner.language_model).__module__]
@@ -677,7 +676,7 @@ class Trainer:
         parts = []
         self.model.model.eval()
         with self.torch.no_grad():
-            for batch in microbatches(row_list, split.lengths, SCORE_TOKENS):
+            for batch in self.microbatches(row_list, split.lengths, self.score_tokens):
                 parts.append(read(split, batch))
                 scored += [at[row] for row in batch]
         out = np.zeros((len(row_list), *parts[0].shape[1:])) if parts else np.zeros(0)
@@ -760,6 +759,7 @@ class Trainer:
             betas=(0.9, 0.999),
             eps=1e-8,
             weight_decay=DECAY,
+            fused=self.fused_adam,
         )
         order = batches(len(split.answers), config["batch"], seed, total)
         warmup = round(total * WARMUP)
@@ -773,6 +773,9 @@ class Trainer:
                     p.copy_(value)
             optimizer.load_state_dict(state["optimizer"])
             start, curve = state["step"], state["curve"]
+            torch.cuda.set_rng_state(state["cuda_rng"])
+            torch.set_rng_state(state["cpu_rng"])
+            del state
             log(f"{key}: resumed at update {start:,}")
         self.model.model.train()
         began, saved_at, losses = time.time(), time.time(), []
@@ -781,7 +784,7 @@ class Trainer:
             for group, peak in zip(optimizer.param_groups, peaks, strict=True):
                 group["lr"] = peak * schedule(step, total, warmup)
             loss_sum = torch.zeros((), device="cuda")
-            for batch in microbatches(rows, split.lengths, TRAIN_TOKENS):
+            for batch in self.microbatches(rows, split.lengths, self.train_tokens):
                 out = self.outputs(split, batch)
                 if self.regression:
                     assert dist_targets is not None and cumbce_weights is not None
@@ -798,7 +801,7 @@ class Trainer:
                 loss.backward()
                 loss_sum += loss.detach()
                 read += int(split.lengths[batch].sum())
-            torch.nn.utils.clip_grad_norm_(params, 1.0)
+            torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
             optimizer.step()
             optimizer.zero_grad(set_to_none=True)
             losses.append(loss_sum)
@@ -827,6 +830,8 @@ class Trainer:
                 torch.save(
                     {
                         "step": done,
+                        "cuda_rng": torch.cuda.get_rng_state(),
+                        "cpu_rng": torch.get_rng_state(),
                         "curve": curve,
                         "optimizer": optimizer.state_dict(),
                         "lora": [p.detach() for p in params],
@@ -886,6 +891,9 @@ class Kronecker2B(RelArenaSystem):
     """Fine-tune LoRA adapters for binary classification or regression."""
 
     name = "kronecker-2b"
+    backbone = (MODEL, REVISION)
+    trainer_class = Trainer
+    budget_regression_scan = True
     supported_task_types = frozenset(
         {TaskType.BINARY_CLASSIFICATION, TaskType.REGRESSION}
     )
@@ -934,6 +942,8 @@ class Kronecker2B(RelArenaSystem):
         with tempfile.TemporaryDirectory(prefix="relarena-") as tmp_dir:
             work = Path(tmp_dir)
             encoded = STATE or work
+            encode_split = partial(encode, backbone=self.backbone)
+            stage = f"{self.name}-{task_name}"
             trainer: Trainer | None = None
             pick: float | None = None
             dist_decoder = "disc"
@@ -948,7 +958,7 @@ class Kronecker2B(RelArenaSystem):
                     work / "inner", inner_split.db_state, spec, task_name, inner_rows
                 )
                 since = timed("write_s", since)
-                train = encode(
+                train = encode_split(
                     work / "inner",
                     task_name,
                     spec,
@@ -958,7 +968,7 @@ class Kronecker2B(RelArenaSystem):
                     "inner-train",
                     encoded,
                 )
-                check = encode(
+                check = encode_split(
                     work / "inner",
                     task_name,
                     spec,
@@ -969,7 +979,7 @@ class Kronecker2B(RelArenaSystem):
                     encoded,
                 )
                 since = timed("encode_s", since)
-                if regression:
+                if regression and self.budget_regression_scan:
                     size = within_budget(
                         size,
                         train,
@@ -981,7 +991,7 @@ class Kronecker2B(RelArenaSystem):
                     seeds = seeds[: size["seeds"]]
                     TIMINGS["plan"] = size
                     log(f"within {HOURS - PREP_HOURS} h: {size}")
-                trainer = Trainer(self.letters(), regression=regression)
+                trainer = self.trainer_class(self.letters(), regression=regression)
                 since = timed("load_s", since)
                 per_epoch = -(-len(train.answers) // size["batch"])
                 total = max(1, round(size["scan"] * per_epoch))
@@ -989,7 +999,7 @@ class Kronecker2B(RelArenaSystem):
                 seed_val_preds: dict[int, dict[str, np.ndarray]] = {}
                 knots_used = dense_knots(train.values) if regression else None
                 for s in seeds:
-                    key = f"pick-{head}-{s}"
+                    key = f"{stage}-pick-{head}-{s}"
                     curve = done(key)
                     val_preds = load_npz(key) if regression else {}
                     if curve is None:
@@ -1042,7 +1052,7 @@ class Kronecker2B(RelArenaSystem):
 
             write_database(work / "outer", outer_split.db_state, spec, task_name, rows)
             since = timed("write_s", since)
-            test = encode(
+            test = encode_split(
                 work / "outer",
                 task_name,
                 spec,
@@ -1054,7 +1064,7 @@ class Kronecker2B(RelArenaSystem):
             )
             if size["scan"] is None:
                 order = np.random.default_rng(seed).permutation(len(rows))
-                pilot = encode(
+                pilot = encode_split(
                     work / "outer",
                     task_name,
                     spec,
@@ -1079,7 +1089,7 @@ class Kronecker2B(RelArenaSystem):
                     rows = rows.iloc[order[:sample]].sort_values(
                         [spec["time_col"], spec["entity_col"]]
                     )
-            train = encode(
+            train = encode_split(
                 work / "outer",
                 task_name,
                 spec,
@@ -1091,7 +1101,7 @@ class Kronecker2B(RelArenaSystem):
             )
             since = timed("encode_s", since)
             if trainer is None:
-                trainer = Trainer(self.letters(), regression=regression)
+                trainer = self.trainer_class(self.letters(), regression=regression)
                 since = timed("load_s", since)
             per_epoch = -(-len(train.answers) // size["batch"])
             total = max(1, round(pick * per_epoch)) if pick is not None else per_epoch
@@ -1104,7 +1114,7 @@ class Kronecker2B(RelArenaSystem):
             )
             outputs = []
             for s in seeds:
-                key = f"refit-{head}-{s}-{total}"
+                key = f"{stage}-refit-{head}-{s}-{total}"
                 out = done(key)
                 if out is None:
                     trainer.fit(key, train, s, total, size)
@@ -1132,11 +1142,10 @@ class Kronecker2B(RelArenaSystem):
             # positive class.
             return 1 / (1 + np.exp(-np.mean(outputs, axis=0)))
 
-    @staticmethod
-    def letters() -> list[int]:
-        """The token ids of the option letters A-P in Qwen3.5-2B's tokenizer."""
-        from transformers import AutoTokenizer
-
+    @classmethod
+    def letters(cls) -> list[int]:
+        """Return the option token IDs for this backbone."""
+        from relarena.models.kronecker.prep import tokenizer
         from relarena.models.kronecker.prompt import letter_ids
 
-        return letter_ids(AutoTokenizer.from_pretrained(MODEL, revision=REVISION))
+        return letter_ids(tokenizer(*cls.backbone))

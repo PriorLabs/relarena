@@ -115,7 +115,7 @@ def value_token_ids(tokenizer: Any, row: dict) -> list[int]:
 
 
 def letter_ids(tokenizer: Any) -> list[int]:
-    """The token id of each option letter A-P; each must be one distinct token."""
+    """Return distinct single-token IDs for the option letters A-P."""
     ids = [tokenizer.encode(letter, add_special_tokens=False) for letter in LETTERS]
     if any(len(item) != 1 for item in ids) or len({item[0] for item in ids}) != len(
         ids

@@ -51,8 +51,7 @@ def fla_causal_conv1d(
 ) -> torch.Tensor:
     """Transformers' `causal_conv1d_fn` on flash-linear-attention's Triton kernel.
 
-    (batch, channels, time) in and out. causal-conv1d, its fast path, has no wheel for
-    this torch.
+    Input and output shape is (batch, channels, time).
     """
     from fla.modules.causal_conv1d import causal_conv1d
 
@@ -72,7 +71,6 @@ def use_fast_kernels() -> None:
 
     modeling_qwen3_5.causal_conv1d_fn = fla_causal_conv1d
     hub_kernels = logging.getLogger("transformers.integrations.hub_kernels")
-    # So a quieter transformers verbosity can't skip the filter.
     hub_kernels.setLevel(logging.WARNING)
     if not any(isinstance(f, NoFallback) for f in hub_kernels.filters):
         hub_kernels.addFilter(NoFallback())
@@ -94,8 +92,6 @@ class DecisionModel:
         self.tokenizer = AutoProcessor.from_pretrained(
             MODEL, revision=REVISION
         ).tokenizer
-        # use_kernels=False: the gated delta nets run on the locked
-        # flash-linear-attention, not on kernels fetched unpinned from the Hub.
         base = AutoModelForImageTextToText.from_pretrained(
             MODEL,
             revision=REVISION,

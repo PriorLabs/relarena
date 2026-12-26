@@ -22,6 +22,7 @@ import numpy as np
 
 _WORKER_RECORDS: Any = None
 _WORKER_TOKENIZER: Any = None
+_PIT = False
 
 
 def now_et() -> str:
@@ -105,12 +106,24 @@ def _serialize_chunk(rows: list[tuple[Any, str, Any]]) -> list[str]:
     return out
 
 
-def _init_tok_worker(model: str, revision: str | None) -> None:
-    global _WORKER_TOKENIZER
-    os.environ["TOKENIZERS_PARALLELISM"] = "false"
+def tokenizer(model: str, revision: str | None) -> Any:
+    """Load the tokenizer at the backbone revision."""
     from transformers import AutoTokenizer
 
-    _WORKER_TOKENIZER = AutoTokenizer.from_pretrained(model, revision=revision)
+    from relarena.models.kronecker import pit_context
+
+    if model == pit_context.MODEL:
+        return pit_context.tokenizer(revision)
+    return AutoTokenizer.from_pretrained(model, revision=revision)
+
+
+def _init_tok_worker(model: str, revision: str | None) -> None:
+    global _WORKER_TOKENIZER, _PIT
+    from relarena.models.kronecker import pit_context
+
+    os.environ["TOKENIZERS_PARALLELISM"] = "false"
+    _PIT = model == pit_context.MODEL
+    _WORKER_TOKENIZER = tokenizer(model, revision)
 
 
 def _tokenize_chunk(lines: list[str]) -> tuple[bytes, list[int], list[str]]:
@@ -126,7 +139,14 @@ def _tokenize_chunk(lines: list[str]) -> tuple[bytes, list[int], list[str]]:
         if not raw:
             continue
         row = json.loads(raw)
-        ids = encode_record(tok, row) if row["options"] else value_token_ids(tok, row)
+        if _PIT:
+            from relarena.models.kronecker.pit_context import encode_pit
+
+            ids = encode_pit(tok, row)
+        else:
+            ids = (
+                encode_record(tok, row) if row["options"] else value_token_ids(tok, row)
+            )
         tok_parts.append(np.asarray(ids, dtype=np.uint32))
         lengths.append(len(ids))
         meta: dict[str, Any] = {
