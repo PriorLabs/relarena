@@ -521,7 +521,8 @@ registering a method works without its extra installed.
 | Extra | Baselines | Notes |
 |---|---|---|
 | `lightgbm` | LightGBM | CPU only |
-| `kurversc` | [KurveRSC staged](docs/models/kurversc-staged.md) | CPU only, for the earlier registrations. For [KurveRSC 0.3.0](docs/models/kurversc-optimized.md), use `pip install kurversc` in a fresh RelArena environment. |
+| `kurversc` | [KurveRSC 0.3.0](docs/models/kurversc-optimized.md) | CPU only, GraphReduce 1.10.25 |
+| `kurversc-staged` | [KurveRSC staged](docs/models/kurversc-staged.md) | CPU only, September and October registrations |
 | `relflow` | [RelFlow](docs/models/relflow.md) | neural model over raw relational records; Python 3.12, GPU recommended |
 | `rdblearn` | RDBLearn | DFS (`fastdfs`) plus a local TabPFN; GPU recommended |
 | `tabpfn-rel-local` | TabPFN-Rel (OSS) | installs `tabpfn-rel[local]`, text-free |
@@ -639,9 +640,9 @@ as an experimental final-fit variant.
 | `constant-global` | Constant (global) | global constant | model | report | train + val | core |
 | `constant-per-entity` | Constant (per-entity) | entity-wise constant | model | report | train + val | core |
 | `lightgbm` | LightGBM | entity-only tabular | model | report | train + val | `lightgbm` |
-| `kurversc-2026-09-03` | [KurveRSC](docs/models/kurversc.md) | learned GraphReduce feature plan + CatBoost | **system** | experimental | train + val | `kurversc` |
-| `kurversc-2026-10-22` | [KurveRSC staged](docs/models/kurversc-staged.md) | generic staged GraphReduce search + CatBoost | **system** | 21 tasks | train + val | `kurversc` |
-| `kurversc-2026-12-21` | [KurveRSC 0.3.0](docs/models/kurversc-optimized.md) | shared GraphReduce features + CatBoost | **system** | submitted | train + val | `pip install kurversc` |
+| `kurversc-2026-09-03` | [KurveRSC](docs/models/kurversc.md) | learned GraphReduce feature plan + CatBoost | **system** | experimental | train + val | `kurversc-staged` |
+| `kurversc-2026-10-22` | [KurveRSC staged](docs/models/kurversc-staged.md) | generic staged GraphReduce search + CatBoost | **system** | 21 tasks | train + val | `kurversc-staged` |
+| `kurversc-2026-12-26` | [KurveRSC 0.3.0](docs/models/kurversc-optimized.md) | shared GraphReduce features + CatBoost | **system** | submitted | train + val | `kurversc` |
 | `rdblearn-2026-08-15` | RDBLearn | DFS + tabular foundation model | model | report | train; val retained | `rdblearn` |
 | `tabpfn-rel-local-2026-08-15` | TabPFN-Rel (OSS) | DFS + TabPFN-3 | model | report | train + val | `tabpfn-rel-local` |
 | `tabpfn-rel-client-2026-08-15` | TabPFN-Rel (API) | DFS + hosted TabPFN-3 with text | model | report | train + val | `tabpfn-rel-api` |

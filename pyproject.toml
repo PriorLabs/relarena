@@ -22,7 +22,7 @@ dev = [
 # Focused adapter tests exercise the public optional-package boundary. kurversc
 # caps numpy<2, so it sits in its own group rather than in `dev`: extras whose
 # runtime needs numpy>=2 cannot otherwise be installed alongside the test tools.
-kurversc = ["kurversc[staged]==0.2.0", "graphreduce==1.10.18"]
+kurversc = ["kurversc[staged]==0.3.0", "graphreduce==1.10.25"]
 cuda = []
 # The CPU-only build avoids downloading CUDA when not required.
 cpu = ["torch"]
@@ -43,6 +43,11 @@ conflicts = [
     # Specifying this conflict avoids uv trying to resolve the pypi and cpu versions
     # of torch simultaneously.
     [{ group = "cuda" }, { group = "cpu" }],
+    # Keep September and October on their published dependency versions.
+    [{ package = "relarena", extra = "kurversc-staged" }, { package = "relarena", extra = "kurversc" }],
+    [{ package = "relarena", extra = "kurversc-staged" }, { group = "kurversc" }],
+    [{ package = "relarena", extra = "kurversc-staged" }, { package = "relarena", extra = "nori-rel" }],
+    [{ package = "relarena", extra = "kurversc-staged" }, { package = "relarena", extra = "relflow" }],
     # kurversc pins numpy<2; synthefy-nori (nori-rel) requires numpy>=2.
     [
         { package = "relarena", extra = "kurversc" },

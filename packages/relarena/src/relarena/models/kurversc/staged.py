@@ -45,7 +45,7 @@ class KurveRSC20261022System(RelArenaSystem):
             from kurversc.protocol_runner import run_protocol_task
         except ImportError as exc:
             raise ImportError(
-                "Install the candidate relarena[kurversc] extra: the complete "
+                "Install the relarena[kurversc-staged] extra: the complete "
                 "procedure requires kurversc[staged]>=0.2.0."
             ) from exc
 

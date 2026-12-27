@@ -14,7 +14,7 @@ _BASELINES = {
     "graphsage",
     "kurversc-2026-09-03",
     "kurversc-2026-10-22",
-    "kurversc-2026-12-21",
+    "kurversc-2026-12-26",
     "lightgbm",
     "nori-rel",
     "rdblearn-2026-08-15",

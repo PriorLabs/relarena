@@ -44,7 +44,7 @@ pip install "kurversc[staged]==0.2.0" "graphreduce==1.10.18"
 ```
 
 ```bash
-uv sync --all-packages --group cpu --extra kurversc --python 3.12
+uv sync --all-packages --group cpu --extra kurversc-staged --python 3.12
 KURVERSC_DUCKDB_MEMORY_LIMIT=6GiB KURVERSC_DUCKDB_MAX_TEMP_DIRECTORY_SIZE=128GiB OMP_NUM_THREADS=1 uv run --no-sync relarena --model kurversc-latest --datasets rel-f1 --tasks driver-dnf --seed 0 --output kurversc_driver_dnf.csv
 ```
 

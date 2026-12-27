@@ -137,7 +137,7 @@ class KurveRSCSystem(RelArenaSystem):
             import kurversc
         except ImportError as exc:  # pragma: no cover - optional dependency
             raise ImportError(
-                "The RelArena KurveRSC system requires the `kurversc` extra"
+                "The RelArena KurveRSC system requires the `kurversc-staged` extra"
             ) from exc
 
         if phase not in {"inner", "outer"}:
