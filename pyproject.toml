@@ -22,7 +22,7 @@ dev = [
 # Focused adapter tests exercise the public optional-package boundary. kurversc
 # caps numpy<2, so it sits in its own group rather than in `dev`: extras whose
 # runtime needs numpy>=2 cannot otherwise be installed alongside the test tools.
-kurversc = ["kurversc[staged]==0.3.0", "graphreduce==1.10.25"]
+kurversc = ["kurversc[staged]==0.3.1", "graphreduce==1.10.25"]
 cuda = []
 # The CPU-only build avoids downloading CUDA when not required.
 cpu = ["torch"]

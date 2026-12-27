@@ -1949,7 +1949,7 @@ staged = [
 
 [[package]]
 name = "kurversc"
-version = "0.3.0"
+version = "0.3.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and extra == 'extra-8-relarena-kurversc' and extra != 'extra-8-relarena-kurversc-staged' and extra != 'extra-8-relarena-nori-rel' and extra != 'extra-8-relarena-rdblearn-20261204' and extra != 'extra-8-relarena-relflow' and extra != 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda' and extra == 'group-18-relarena-workspace-dev' and extra == 'group-18-relarena-workspace-kurversc'",
@@ -2038,9 +2038,9 @@ dependencies = [
     { name = "scipy" },
     { name = "structlog" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a5/7f/b46d961ac4a01bd3ba4f2a341e98de7520e91471260d20481155fb8e9958/kurversc-0.3.0.tar.gz", hash = "sha256:e36982c55a2403d1d4fc77af5b49d65f248cb00f37c1fe6c5ce543e3557a1959", size = 9387831, upload-time = "2026-12-22T14:12:43.443Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/cb/fc89998fe4063e89a6fb6605abeba40e510538044502fcb0cc1f4fcd22c5/kurversc-0.3.1.tar.gz", hash = "sha256:499d6385a859dbbafa0ce77d4bed6fd4dfc72d148195120d9b0cb656c46f38f4", size = 9417956, upload-time = "2026-12-27T15:54:28.992Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8b/c1/88a6fae67bbe6d2e80e8345f2113e749da4724d79c2032f53ed1c3924bf0/kurversc-0.3.0-py3-none-any.whl", hash = "sha256:4c5a99acb2cdd9ef7b8f447a90d36c7d289f462ea57119bae31839ed832669d1", size = 504367, upload-time = "2026-12-22T14:12:41.451Z" },
+    { url = "https://files.pythonhosted.org/packages/29/a5/2cbee5c92b900db96e5b72c7605dbec54efba9126f7c9130412939759777/kurversc-0.3.1-py3-none-any.whl", hash = "sha256:b60cdcb969ac8069c6c366c4d08571e5dbae57bef8b07a11be50cefde9525bed", size = 529347, upload-time = "2026-12-27T15:54:27.4Z" },
 ]
 
 [package.optional-dependencies]
@@ -4039,7 +4039,7 @@ graphsage = [
 ]
 kurversc = [
     { name = "graphreduce", version = "1.10.25", source = { registry = "https://pypi.org/simple" } },
-    { name = "kurversc", version = "0.3.0", source = { registry = "https://pypi.org/simple" }, extra = ["staged"], marker = "extra == 'extra-8-relarena-kurversc' or (extra == 'extra-13-relarena-core-dfs' or extra == 'extra-8-relarena-rdblearn') and extra == 'extra-8-relarena-rdblearn-20261204' or extra == 'extra-8-relarena-kurversc-staged' and (extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-relflow' or extra == 'group-18-relarena-workspace-kurversc') or extra == 'extra-8-relarena-nori-rel' and (extra == 'extra-8-relarena-rdblearn-20261204' or extra == 'group-18-relarena-workspace-kurversc') or extra == 'extra-8-relarena-rdblearn-20261204' and extra == 'group-18-relarena-workspace-dev' or extra == 'extra-8-relarena-relflow' and extra == 'group-18-relarena-workspace-kurversc' or extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda'" },
+    { name = "kurversc", version = "0.3.1", source = { registry = "https://pypi.org/simple" }, extra = ["staged"], marker = "extra == 'extra-8-relarena-kurversc' or (extra == 'extra-13-relarena-core-dfs' or extra == 'extra-8-relarena-rdblearn') and extra == 'extra-8-relarena-rdblearn-20261204' or extra == 'extra-8-relarena-kurversc-staged' and (extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-relflow' or extra == 'group-18-relarena-workspace-kurversc') or extra == 'extra-8-relarena-nori-rel' and (extra == 'extra-8-relarena-rdblearn-20261204' or extra == 'group-18-relarena-workspace-kurversc') or extra == 'extra-8-relarena-rdblearn-20261204' and extra == 'group-18-relarena-workspace-dev' or extra == 'extra-8-relarena-relflow' and extra == 'group-18-relarena-workspace-kurversc' or extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda'" },
 ]
 kurversc-staged = [
     { name = "graphreduce", version = "1.10.18", source = { registry = "https://pypi.org/simple" } },
@@ -4115,7 +4115,7 @@ requires-dist = [
     { name = "h5py", marker = "extra == 'relgt'", specifier = ">=3.0" },
     { name = "hopkeeper", marker = "extra == 'rdblearn-20261204'", specifier = "==0.1.0" },
     { name = "jsonschema", specifier = ">=4.0" },
-    { name = "kurversc", extras = ["staged"], marker = "extra == 'kurversc'", specifier = "==0.3.0" },
+    { name = "kurversc", extras = ["staged"], marker = "extra == 'kurversc'", specifier = "==0.3.1" },
     { name = "kurversc", extras = ["staged"], marker = "extra == 'kurversc-staged'", specifier = "==0.2.0" },
     { name = "lightgbm", marker = "extra == 'lightgbm'", specifier = ">=4.0,<4.7" },
     { name = "numpy", specifier = ">=1.24" },
@@ -4213,7 +4213,7 @@ dev = [
 ]
 kurversc = [
     { name = "graphreduce", version = "1.10.25", source = { registry = "https://pypi.org/simple" } },
-    { name = "kurversc", version = "0.3.0", source = { registry = "https://pypi.org/simple" }, extra = ["staged"], marker = "extra == 'group-18-relarena-workspace-kurversc' or (extra == 'extra-13-relarena-core-dfs' or extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-rdblearn') and extra == 'extra-8-relarena-rdblearn-20261204' or extra == 'extra-8-relarena-kurversc' and (extra == 'extra-8-relarena-kurversc-staged' or extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-relflow') or extra == 'extra-8-relarena-kurversc-staged' and (extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-relflow') or extra == 'extra-8-relarena-rdblearn-20261204' and extra == 'group-18-relarena-workspace-dev' or extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda'" },
+    { name = "kurversc", version = "0.3.1", source = { registry = "https://pypi.org/simple" }, extra = ["staged"], marker = "extra == 'group-18-relarena-workspace-kurversc' or (extra == 'extra-13-relarena-core-dfs' or extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-rdblearn') and extra == 'extra-8-relarena-rdblearn-20261204' or extra == 'extra-8-relarena-kurversc' and (extra == 'extra-8-relarena-kurversc-staged' or extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-relflow') or extra == 'extra-8-relarena-kurversc-staged' and (extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-relflow') or extra == 'extra-8-relarena-rdblearn-20261204' and extra == 'group-18-relarena-workspace-dev' or extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda'" },
 ]
 
 [package.metadata]
@@ -4232,7 +4232,7 @@ dev = [
 ]
 kurversc = [
     { name = "graphreduce", specifier = "==1.10.25" },
-    { name = "kurversc", extras = ["staged"], specifier = "==0.3.0" },
+    { name = "kurversc", extras = ["staged"], specifier = "==0.3.1" },
 ]
 
 [[package]]

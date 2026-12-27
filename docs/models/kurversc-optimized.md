@@ -1,14 +1,18 @@
-# KurveRSC 0.3.0 shared search
+# KurveRSC 0.3.1 shared search
 
 Use `kurversc-2026-12-26` for this CPU system. It supports binary classification
 and regression at seed 0. The [September](kurversc.md) and
 [October](kurversc-staged.md) registrations use the separate
 `kurversc-staged` extra. The alias `kurversc-latest` still selects October.
 
+KurveRSC 0.3.1 ships the complete forecasting procedure. For standalone
+use, install `kurversc==0.3.1` and follow the [dataframe example](https://github.com/kurveai/kurversc/blob/v0.3.1/examples/inductive_forecast.py).
+The RelArena extra below fixes the benchmark environment.
+
 ## Reproduce a run
 
 From the RelArena checkout, use the locked `kurversc` extra. It installs
-`kurversc[staged]==0.3.0` and `graphreduce==1.10.25`. The staged dependency
+`kurversc[staged]==0.3.1` and `graphreduce==1.10.25`. The staged dependency
 pins include pandas 2.3.3, CatBoost 1.2.10 and DuckDB 1.2.2.
 
 ```bash
@@ -28,7 +32,7 @@ For all 21 tasks, omit both filters and use a fresh output file.
 uv run --no-sync relarena --model kurversc-2026-12-26 --seed 0 --output kurversc-all.csv
 ```
 
-Choose a writable **local** scratch filesystem. The adapter creates a
+Choose a writable **local** scratch filesystem. KurveRSC creates a
 temporary directory under `KURVERSC_SCRATCH_DIR` or the default Python
 temporary directory, passes that directory to the worker as `TMPDIR` and
 cleans it after the process exits. Budget for both database snapshots,
@@ -72,7 +76,7 @@ run = run_system_experiment(system, "rel-f1", "driver-position", seed=0, downloa
 For custom code, install a module that exports a function such as
 `my_package.adapters:make`. The function takes the keyword `threads` and
 returns a named adapter. Pass this factory path to `system_with_learner`.
-The lower-level `inductive.run(..., model_backend=adapter)` also accepts
+The lower-level `kurversc.inductive.run(..., model_backend=adapter)` also accepts
 an instance, and the module CLI accepts `--model-backend my_package.adapters:make`.
 
 Implement `name` and `fit(x, y, *, kind, categorical, seed)`. Each call
@@ -106,7 +110,8 @@ hyperparameters via `settings()`. Custom code is trusted Python code.
 ## Forecast procedure
 
 The [adapter](../../packages/relarena/src/relarena/models/kurversc/optimized.py)
-exports the censored snapshots supplied by RelArena. The inner snapshot
+passes the supplied censored splits to [KurveRSC](https://github.com/kurveai/kurversc/blob/v0.3.1/kurversc/forecast.py).
+The package exports both snapshots and runs the forecast. The inner snapshot
 determines the schema and routing plan. Training profiles prioritize varying,
 well-covered fields and use their values to resolve ties. Parallel keys and
 source attributes get the same aliases at refit. These planning decisions
@@ -118,10 +123,10 @@ can otherwise turn cancellation noise into tree splits. This absolute
 tolerance can also remove useful measurements in very small units.
 Trajectory, wait and tempo features use separate float32 conversions.
 
-The [worker](../../packages/relarena/src/relarena/models/kurversc/inductive.py)
+The [worker](https://github.com/kurveai/kurversc/blob/v0.3.1/kurversc/inductive.py)
 runs under the current interpreter. Each task follows the same procedure.
 
-1. **Reference.** The [direct forecaster](../../packages/relarena/src/relarena/models/kurversc/vintage.py)
+1. **Reference.** The [direct forecaster](https://github.com/kurveai/kurversc/blob/v0.3.1/kurversc/vintage.py)
    draws up to 16,384 mature examples. It constructs observation times
    at the original forecast time, half a split interval earlier and one
    split interval earlier. The interval comes from the protocol cutoffs.
@@ -139,7 +144,7 @@ runs under the current interpreter. Each task follows the same procedure.
    growth under independent increments. The delay is specific to each
    forecast. Only one of these databases has naturally late requests.
    The evidence for transfer to other databases remains limited.
-2. **Search.** The [portfolio](../../packages/relarena/src/relarena/models/kurversc/portfolio.py)
+2. **Search.** The [portfolio](https://github.com/kurveai/kurversc/blob/v0.3.1/kurversc/portfolio.py)
    screens graph features and temporal windows with at most 10,000
    training rows and 12,000 calibration queries. A pooled control and a
    recent control join the three leading candidates. Ordinary fits use up
@@ -190,7 +195,7 @@ runs under the current interpreter. Each task follows the same procedure.
 5. **Refit.** The selected recipe uses eligible training and validation
    outcomes. Refit projects the frozen routes and event summaries onto the
    selected fields. Any rate features used by the timing model keep their
-   original scale, even when other rate models receive no votes. The adapter checks keys, restores request order and rejects
+   original scale, even when other rate models receive no votes. KurveRSC checks keys, restores request order and rejects
    non-finite predictions. RelArena alone scores the test outcomes.
 
 The worker bypasses the package's historical submission policy. It never
