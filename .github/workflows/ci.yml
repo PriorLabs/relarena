@@ -53,7 +53,7 @@ jobs:
           OMP_NUM_THREADS: "1"
         run: |
           uv sync --locked --all-packages --group dev --group cpu --extra kurversc
-          uv run --no-sync python -c "import relarena.models.kurversc.inductive, kurversc.task_context"
+          uv run --no-sync python -c "import kurversc.inductive; from kurversc import run_inductive_task"
           uv run --no-sync pytest -q packages/relarena/tests/models/kurversc packages/relarena/tests/models/test_discovery.py
 
   install:
