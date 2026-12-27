@@ -87,10 +87,10 @@ The loop runs the scheduled updates and all selected seeds to completion.
 It does not stop at `time_limit` because a partial scan changes the selected
 duration and a partial refit leaves the ensemble incomplete.
 
-The two H&M runs used one RTX PRO 6000 (96 GB), 16 vCPUs and 96 GiB of RAM.
+The two Qwen H&M runs used one RTX PRO 6000 (96 GB), 16 vCPUs and 96 GiB of RAM.
 End-to-end times were 20.96 hours for churn and 17.70 hours for sales.
-Across interrupted attempts, Amazon item-LTV and user-LTV took 24.91 and
-27.33 hours respectively.
+For Qwen on Amazon, elapsed time from the first start through the final
+retry was 24.91 hours for item-LTV and 27.33 hours for user-LTV.
 
 ## Historical checkpoints
 
@@ -106,47 +106,60 @@ Hugging Face revisions. The script runs seeds sequentially on one GPU.
 - [Relic-Y2K-20B-Chat](https://huggingface.co/GeneralReasoning/Relic-Y2K-20B-Chat/tree/1a4170aab71bb16ebc1455c1d95ab3f3d8293e44)
   has a December 1999 cutoff. It packs independent sequences, uses the
   checkpoint's local and global attention pattern, and runs the full
-  regression scan. Each F1 task uses eight seeds.
+  regression scan. Each rel-f1 and rel-event task uses eight seeds.
 
 ```sh
 uv run --locked --package relarena --extra kronecker python workflows/run_kronecker_cutoff.py pit rel-hm user-churn
 uv run --locked --package relarena --extra kronecker python workflows/run_kronecker_cutoff.py pit-eager rel-avito user-clicks
 uv run --locked --package relarena --extra kronecker python workflows/run_kronecker_cutoff.py relic rel-f1 driver-dnf
+uv run --locked --package relarena --extra kronecker python workflows/run_kronecker_cutoff.py relic rel-event user-ignore
 ```
 
-The comparison used H200 GPUs. The F1 seeds ran on up to four GPUs in
-parallel. The tables use Relic for F1, eager PIT for Avito user-clicks
-and compiled PIT for the other 14 tasks. The three rel-event tasks were
-not evaluated with a historical checkpoint.
+The historical comparison uses one backbone per task. Each checkpoint's
+published cutoff precedes the first test timestamp in its group.
+
+| Datasets | Tasks | Backbone | Earliest test date |
+|---|---:|---|---|
+| rel-f1 | 3 | Relic | 2010-03-02 |
+| rel-event | 3 | Relic | 2012-11-29 |
+| rel-amazon, rel-avito, rel-hm, rel-stack, rel-trial | 15 | PIT | 2015-05-14 |
+
+Use `pit-eager` for rel-avito/user-clicks and `pit` for the other 14 PIT
+tasks. The comparison ran on H200s, with up to four seeds in parallel per
+rel-f1 task and eight per rel-event task. These runs do not establish
+a 24-hour single-GPU runtime.
 
 ## Results
 
-### Projected RelArena leaderboard for Kronecker-2B (21 tasks)
+### Projected RelArena leaderboard (21 tasks)
 
-| Tasks | Rank by normalized loss | Elo | Normalized loss |
-|---|---:|---:|---:|
-| Overall | 1 of 21 | 2119.7 | 0.04266 |
-| Classification | 1 of 21 | 2446.0 | 0.04510 |
-| Regression | 1 of 21 | 2223.8 | 0.03942 |
+Each projection adds one result per task to the same 20 baselines at
+`d01f3e6`. The two variants are ranked separately. PIT + Relic uses the
+checkpoint assignments above. The Qwen H&M scores omit postal codes.
 
-With the same 20 baselines restricted to the 18 common tasks, the historical
-checkpoints together rank 5th by Elo (1943.5), 2nd on regression and 10th on
-classification. Kronecker-2B evaluated separately ranks 1st overall (2126.4).
-These projections use the results at `d01f3e6`.
+| Variant | Tasks | Elo | Elo rank | Normalized loss | Loss rank |
+|---|---|---:|---:|---:|---:|
+| Kronecker-2B (Qwen) | Overall | 2119.7 | 1 | 0.04266 | 1 |
+| PIT + Relic | Overall | 1960.6 | 3 | 0.09342 | 2 |
+| Kronecker-2B (Qwen) | Classification | 2446.0 | 1 | 0.04510 | 1 |
+| PIT + Relic | Classification | 2269.9 | 8 | 0.09966 | 9 |
+| Kronecker-2B (Qwen) | Regression | 2223.8 | 1 | 0.03942 | 1 |
+| PIT + Relic | Regression | 2082.4 | 1 | 0.08509 | 1 |
 
-The Kronecker-2B score for Amazon item-churn uses 1,305,344 training rows
-and 10,198 updates.
+The Qwen score for Amazon item-churn comes from an earlier run with
+1,305,344 training rows and 10,198 updates. It has not been rerun with
+the current sampling rule.
 
 ### Classification
 
-| Task | Qwen AUROC ↑ | Historical |
+| Task | Qwen AUROC ↑ | PIT + Relic AUROC ↑ |
 |---|---:|---:|
 | rel-amazon/item-churn | 0.82872 | 0.83058 |
 | rel-amazon/user-churn | 0.71260 | 0.71077 |
 | rel-avito/user-clicks | 0.64582 | 0.67142 |
 | rel-avito/user-visits | 0.67314 | 0.67209 |
-| rel-event/user-ignore | 0.87329 | — |
-| rel-event/user-repeat | 0.80187 | — |
+| rel-event/user-ignore | 0.87329 | 0.90140 |
+| rel-event/user-repeat | 0.80187 | 0.80194 |
 | rel-f1/driver-dnf | 0.71248 | 0.65660 |
 | rel-f1/driver-top3 | 0.83485 | 0.75323 |
 | rel-hm/user-churn | 0.70806 | 0.70468 |
@@ -156,12 +169,12 @@ and 10,198 updates.
 
 ### Regression
 
-| Task | Qwen MAE ↓ | Historical |
+| Task | Qwen MAE ↓ | PIT + Relic MAE ↓ |
 |---|---:|---:|
 | rel-amazon/item-ltv | 37.75406 | 39.33594 |
 | rel-amazon/user-ltv | 13.64107 | 13.70566 |
 | rel-avito/ad-ctr | 0.03148 | 0.03249 |
-| rel-event/user-attendance | 0.23353 | — |
+| rel-event/user-attendance | 0.23353 | 0.23378 |
 | rel-f1/driver-position | 3.75505 | 3.75607 |
 | rel-hm/item-sales | 0.03436 | 0.03736 |
 | rel-stack/post-votes | 0.06219 | 0.06191 |
