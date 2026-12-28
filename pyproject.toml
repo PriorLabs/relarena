@@ -32,7 +32,7 @@ package = false
 exclude-newer = "3 days"
 # Pre-releases are installed only when a requirement names one. This keeps
 # fastdfs>=1.2 on the stable line while the December 4 extra pins 2026.12.4a2.
-prerelease-package = { fastdfs = "explicit", rdblearn = "explicit" }
+prerelease-package = { fastdfs = "explicit", rdblearn = "explicit", relflow = "explicit" }
 # Allow these backends and plugins within their declared version bounds
 # without weakening the cutoff for unrelated dependencies.
 # The September fastdfs cutoff has passed. fastdfs, rdblearn, and hopkeeper are
@@ -55,6 +55,16 @@ conflicts = [
         { package = "relarena", extra = "relflow" },
     ],
     [{ group = "kurversc" }, { package = "relarena", extra = "relflow" }],
+    [
+        { package = "relarena", extra = "kurversc" },
+        { package = "relarena", extra = "relflow-20261231" },
+    ],
+    [{ group = "kurversc" }, { package = "relarena", extra = "relflow-20261231" }],
+    # The two extras pin different releases of relflow.
+    [
+        { package = "relarena", extra = "relflow" },
+        { package = "relarena", extra = "relflow-20261231" },
+    ],
     # The December 4 extra pins fastdfs 2026.12.4a2. The dev group and the
     # shared DFS extra stay on the stable fastdfs line.
     [

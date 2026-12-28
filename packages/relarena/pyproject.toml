@@ -71,6 +71,11 @@ relflow = [
     "relflow-battlebots[november]==0.1.0; python_version >= '3.12'",
     "relflow[text]==0.6.0; python_version >= '3.12'",
 ]
+# relflow-2026-12-31 runs on relflow 0.8.
+relflow-20261231 = [
+    "relflow-battlebots[december]==0.1.0; python_version >= '3.12'",
+    "relflow==0.8.0rc2; python_version >= '3.12'",
+]
 # Per-method extras (lazy-import + optional-dependency pattern; imported when run).
 lightgbm = ["lightgbm>=4.0,<4.7"]
 # KurveRSC owns GraphReduce configuration search and CatBoost fitting. It is a
