@@ -21,12 +21,9 @@ class KumoEnsembleConfig:
     """Configuration for multi-bag / multi-seed `Kumo-Tabular-L` inference.
 
     Sampling precedence when `len(pool_idx) > context_rows`:
-    1. If `balance_imbalanced=True` and binary `y_pool` has minority rate below
-       `imbalance_threshold`, 50/50 class-balanced context sampling applies,
-       paired with exact Bayes log-odds prior-shift calibration.
-    2. Otherwise, if `recency_bag=True` and `timestamps` are supplied, tie-safe
-       recency bagging applies according to `recency_schedule`.
-    3. Otherwise uniform subsampling without replacement applies.
+    1. If `recency_bag=True` and `timestamps` are supplied, tie-safe recency
+       bagging applies according to `recency_schedule`.
+    2. Otherwise uniform subsampling without replacement applies.
     """
 
     num_estimators: int = 16
@@ -37,44 +34,12 @@ class KumoEnsembleConfig:
     context_seed: int = 1000
     recency_bag: bool = True
     recency_schedule: tuple[float, ...] = DEFAULT_RECENCY_SCHEDULE
-    balance_imbalanced: bool = False
-    imbalance_threshold: float = 0.15
-    target_minority_frac: float = 0.50
-    precision: str = "auto"
-    use_fp16: bool = True
-    size: str = "large"
     device: str = "auto"
 
 
-def apply_bayes_prior_shift(
-    probs: np.ndarray,
-    *,
-    natural_pos_rate: float,
-    context_pos_rate: float,
-) -> np.ndarray:
-    """Restore calibrated probabilities after class-balanced context sampling."""
-    p = np.clip(np.asarray(probs, dtype=np.float64), 1e-6, 1.0 - 1e-6)
-    pi_nat = float(np.clip(natural_pos_rate, 1e-6, 1.0 - 1e-6))
-    pi_ctx = float(np.clip(context_pos_rate, 1e-6, 1.0 - 1e-6))
-    if abs(pi_nat - pi_ctx) <= 1e-9:
-        return p
-    logit = np.log(p / (1.0 - p))
-    shift = np.log((pi_nat * (1.0 - pi_ctx)) / (pi_ctx * (1.0 - pi_nat)))
-    return 1.0 / (1.0 + np.exp(-np.clip(logit + shift, -40.0, 40.0)))
-
-
-def resolve_amp_precision(config: KumoEnsembleConfig, kind: str) -> tuple[bool, str]:
-    """Resolve `(amp_enabled, precision_tag)` for binary or regression inference."""
-    prec = str(config.precision or "auto").strip().lower()
-    if prec == "auto":
-        if not config.use_fp16:
-            return False, "fp32"
-        return True, ("bf16" if kind == "binary" else "fp16")
-    if prec in ("bf16", "bfloat16"):
-        return True, "bf16"
-    if prec in ("fp16", "float16"):
-        return True, "fp16"
-    return False, "fp32"
+def resolve_amp_precision(kind: str) -> str:
+    """Resolve CUDA AMP precision tag for binary (`bf16`) or regression (`fp16`)."""
+    return "bf16" if kind == "binary" else "fp16"
 
 
 def sample_context_indices(
@@ -86,10 +51,6 @@ def sample_context_indices(
     timestamps: np.ndarray | None = None,
     recency_bag: bool = False,
     recency_schedule: tuple[float, ...] = DEFAULT_RECENCY_SCHEDULE,
-    y_pool: np.ndarray | None = None,
-    balance_imbalanced: bool = False,
-    imbalance_threshold: float = 0.15,
-    target_minority_frac: float = 0.50,
 ) -> np.ndarray:
     """Select deterministic context indices for ensemble bag `bag_idx`."""
     pool = np.asarray(pool_idx, dtype=np.int64)
@@ -97,30 +58,6 @@ def sample_context_indices(
         return np.sort(pool)
 
     rng = np.random.default_rng(int(base_seed) + 97 * int(bag_idx))
-
-    if balance_imbalanced and y_pool is not None:
-        yv = np.asarray(y_pool, dtype=np.float64)
-        if len(yv) == len(pool):
-            pos_mask = yv > 0.5
-            pos_rate = float(np.mean(pos_mask))
-            min_rate = min(pos_rate, 1.0 - pos_rate)
-            if 0.0 < min_rate < float(imbalance_threshold):
-                min_pool = pool[pos_mask] if pos_rate <= 0.5 else pool[~pos_mask]
-                maj_pool = pool[~pos_mask] if pos_rate <= 0.5 else pool[pos_mask]
-                n_min_target = int(round(max_rows * float(target_minority_frac)))
-                n_min = min(len(min_pool), max(1, n_min_target))
-                n_maj = min(len(maj_pool), max_rows - n_min)
-                take_min = (
-                    min_pool
-                    if n_min >= len(min_pool)
-                    else min_pool[rng.permutation(len(min_pool))[:n_min]]
-                )
-                take_maj = (
-                    maj_pool
-                    if n_maj >= len(maj_pool)
-                    else maj_pool[rng.permutation(len(maj_pool))[:n_maj]]
-                )
-                return np.sort(np.concatenate([take_min, take_maj]))
 
     if recency_bag and timestamps is not None and len(recency_schedule) > 0:
         frac = float(recency_schedule[int(bag_idx) % len(recency_schedule)])
@@ -168,25 +105,21 @@ def load_kumo_model(
     task_name: str,
     *,
     device: str,
-    amp_enabled: bool,
     amp_precision: str,
-    size: str = "large",
 ) -> Any:
-    """Load pretrained `KumoTabular` and cast weights to match CUDA AMP dtype."""
+    """Load pretrained `KumoTabular` (`large`) and cast weights to CUDA AMP dtype."""
     import sdm
     import torch
 
     model = sdm.models.KumoTabular(
         task=task_name,
-        size=size,
+        size="large",
         pretrained=True,
         device=device,
     ).eval()
-    if device.startswith("cuda") and amp_enabled:
-        if amp_precision == "bf16":
-            model = model.to(dtype=torch.bfloat16)
-        elif amp_precision == "fp16":
-            model = model.to(dtype=torch.float16)
+    if device.startswith("cuda"):
+        dtype = torch.bfloat16 if amp_precision == "bf16" else torch.float16
+        model = model.to(dtype=dtype)
     return model
 
 
@@ -200,7 +133,6 @@ def _fit_predict_single_kumo_bag(
     num_estimators: int,
     query_batch_rows: int,
     model_seed: int,
-    amp_enabled: bool,
     amp_precision: str,
     return_quantiles: bool = False,
     device: str = "auto",
@@ -212,7 +144,6 @@ def _fit_predict_single_kumo_bag(
     dev = resolve_torch_device(device, kumo_model=kumo_model)
     is_cuda = dev.startswith("cuda")
     dev_type = "cuda" if is_cuda else "cpu"
-    use_amp = bool(amp_enabled and is_cuda)
 
     stypes = {col: "numerical" for col in x_ctx.columns}
     x_ctx_t = sdm.TableTensor.from_pandas(df=x_ctx, stypes=stypes, device=dev)
@@ -232,18 +163,16 @@ def _fit_predict_single_kumo_bag(
     n_rows, n_cols = x_ctx.shape
     batch = 1 if (n_rows > 2_000 or n_rows * n_cols >= 50_000) else int(num_estimators)
     gen = torch.Generator(device=dev).manual_seed(int(model_seed))
-    if not use_amp:
+    if not is_cuda:
         dtype = torch.float32
     elif amp_precision == "bf16":
         dtype = torch.bfloat16
-    elif amp_precision == "fp16":
-        dtype = torch.float16
     else:
-        dtype = torch.float32
+        dtype = torch.float16
 
     with (
         torch.inference_mode(),
-        torch.amp.autocast(dev_type, dtype=dtype, enabled=use_amp),
+        torch.amp.autocast(dev_type, dtype=dtype, enabled=is_cuda),
     ):
         kumo_model.fit(
             x=x_ctx_t,
@@ -259,7 +188,7 @@ def _fit_predict_single_kumo_bag(
         tbl = sdm.TableTensor.from_pandas(df=chunk, stypes=stypes, device=dev)
         with (
             torch.inference_mode(),
-            torch.amp.autocast(dev_type, dtype=dtype, enabled=use_amp),
+            torch.amp.autocast(dev_type, dtype=dtype, enabled=is_cuda),
         ):
             out = kumo_model.predict(tbl)
         if kind == "binary":
@@ -322,9 +251,7 @@ def fit_predict_kumo_ensemble(
     x_qry_raw = x.iloc[qry_idx].reset_index(drop=True)
     x_qry = preprocessor.transform(x_qry_raw) if preprocessor is not None else x_qry_raw
 
-    y_pool = np.asarray(y, dtype=np.float64)[pool_idx]
-    nat_pos_rate = float(np.mean(y_pool > 0.5)) if kind == "binary" else 0.0
-    amp_enabled, amp_prec = resolve_amp_precision(config, kind)
+    amp_prec = resolve_amp_precision(kind)
 
     n_bags = max(1, int(config.n_context_bags))
     bag_preds: list[np.ndarray] = []
@@ -338,10 +265,6 @@ def fit_predict_kumo_ensemble(
             timestamps=timestamps,
             recency_bag=bool(config.recency_bag),
             recency_schedule=tuple(config.recency_schedule),
-            y_pool=y_pool if kind == "binary" else None,
-            balance_imbalanced=bool(config.balance_imbalanced) and kind == "binary",
-            imbalance_threshold=float(config.imbalance_threshold),
-            target_minority_frac=float(config.target_minority_frac),
         )
         x_ctx_raw = x.iloc[ctx_idx].reset_index(drop=True)
         x_ctx = (
@@ -358,19 +281,10 @@ def fit_predict_kumo_ensemble(
             num_estimators=int(config.num_estimators),
             query_batch_rows=int(config.query_batch_rows),
             model_seed=int(config.model_seed) + 1009 * bag_idx,
-            amp_enabled=amp_enabled,
             amp_precision=amp_prec,
             return_quantiles=return_quantiles,
             device=str(config.device),
         )
-        if kind == "binary" and bool(config.balance_imbalanced):
-            ctx_pos_rate = float(np.mean(np.asarray(y_ctx, dtype=np.float64) > 0.5))
-            if abs(ctx_pos_rate - nat_pos_rate) > 1e-3:
-                preds_b = apply_bayes_prior_shift(
-                    preds_b,
-                    natural_pos_rate=nat_pos_rate,
-                    context_pos_rate=ctx_pos_rate,
-                )
         bag_preds.append(preds_b)
 
     return np.mean(np.stack(bag_preds, axis=0), axis=0)

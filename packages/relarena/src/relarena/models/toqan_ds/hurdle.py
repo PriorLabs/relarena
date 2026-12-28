@@ -20,13 +20,11 @@ from dataclasses import dataclass
 import numpy as np
 
 DEFAULT_HURDLE_MIN_ZERO_RATE = 0.05
-DEFAULT_LOG_MAX_RATIO = 20.0
-DEFAULT_LOG_MIN_SKEW = 2.0
 
 
 @dataclass(frozen=True)
 class TargetProfile:
-    """Train-only summary of a regression target's support and tail skew."""
+    """Train-only summary of a regression target's support."""
 
     n_valid: int
     min_val: float
@@ -34,18 +32,14 @@ class TargetProfile:
     zero_rate: float
     is_nonneg: bool
     is_zero_inflated: bool
-    is_heavy_tailed: bool
-    pos_skew: float
 
 
 def profile_regression_target(
     y_train: np.ndarray,
     *,
     min_zero_rate: float = DEFAULT_HURDLE_MIN_ZERO_RATE,
-    log_max_ratio: float = DEFAULT_LOG_MAX_RATIO,
-    log_min_skew: float = DEFAULT_LOG_MIN_SKEW,
 ) -> TargetProfile:
-    """Inspect `y_train` strictly on training labels for zero-inflation and skew."""
+    """Inspect `y_train` strictly on training labels for sign and zero-inflation."""
     arr = np.asarray(y_train, dtype=np.float64)
     fin = arr[np.isfinite(arr)]
     if len(fin) == 0:
@@ -56,8 +50,6 @@ def profile_regression_target(
             zero_rate=0.0,
             is_nonneg=False,
             is_zero_inflated=False,
-            is_heavy_tailed=False,
-            pos_skew=0.0,
         )
 
     min_val = float(np.min(fin))
@@ -68,21 +60,6 @@ def profile_regression_target(
         is_nonneg and zero_rate >= min_zero_rate and zero_rate < 0.999
     )
 
-    pos = fin[fin > 0.0] if is_nonneg else fin
-    pos_skew = 0.0
-    is_heavy_tailed = False
-    if is_nonneg and len(pos) >= 20:
-        med = float(np.median(pos))
-        std = float(np.std(pos))
-        if std > 1e-12:
-            centered = pos - float(np.mean(pos))
-            pos_skew = float(np.mean(centered**3) / (std**3))
-        ratio = max_val / max(med, 1e-9)
-        is_heavy_tailed = bool(
-            max_val > 1.0 + 1e-9
-            and (ratio >= log_max_ratio or pos_skew >= log_min_skew)
-        )
-
     return TargetProfile(
         n_valid=int(len(fin)),
         min_val=min_val,
@@ -90,35 +67,29 @@ def profile_regression_target(
         zero_rate=zero_rate,
         is_nonneg=is_nonneg,
         is_zero_inflated=is_zero_inflated,
-        is_heavy_tailed=is_heavy_tailed,
-        pos_skew=pos_skew,
     )
 
 
 def select_deterministic_regression_head(
     y_fit: np.ndarray,
     *,
-    enable_hurdle: bool = True,
-    enable_log1p: bool = True,
     min_positive_rows: int = 50,
 ) -> tuple[str, float | None]:
     """Select one deterministic regression head and lower clip from `y_fit` alone.
 
     Uses no internal validation holdout and no blending. Returns
-    `(head_name, clip_min)` where `head_name` is one of `"hurdle_log1p"`,
-    `"hurdle_raw"`, `"direct_log1p"`, or `"direct_raw"`, and `clip_min` is
-    `0.0` for non-negative targets or `None` otherwise.
+    `(head_name, clip_min)`. Non-negative targets use `log1p` space, with a hurdle
+    when zero-inflated (`"hurdle_log1p"`) or without (`"direct_log1p"`), and clip
+    at `0.0`. Targets with negative values use `"direct_raw"` and no clip.
     """
     prof = profile_regression_target(y_fit)
     clip_min: float | None = 0.0 if prof.is_nonneg else None
     arr = np.asarray(y_fit, dtype=np.float64)
     n_pos = int(np.sum(np.isfinite(arr) & (arr > 0.0)))
 
-    if enable_hurdle and prof.is_zero_inflated and n_pos >= int(min_positive_rows):
-        if enable_log1p and prof.is_heavy_tailed:
-            return "hurdle_log1p", clip_min
-        return "hurdle_raw", clip_min
-    if enable_log1p and prof.is_nonneg and prof.is_heavy_tailed:
+    if prof.is_zero_inflated and n_pos >= int(min_positive_rows):
+        return "hurdle_log1p", clip_min
+    if prof.is_nonneg:
         return "direct_log1p", clip_min
     return "direct_raw", clip_min
 
@@ -184,7 +155,6 @@ def hurdle_mae_from_quantiles(
     q_grid: np.ndarray | None = None,
     prob_threshold: float = 0.5,
     clip_min: float | None = 0.0,
-    clip_max: float | None = None,
 ) -> np.ndarray:
     """Compute exact L1/MAE Bayes-optimal hurdle predictions from quantiles."""
     p = np.clip(np.asarray(p_pos, dtype=np.float64), 0.0, 1.0)
@@ -204,8 +174,6 @@ def hurdle_mae_from_quantiles(
 
     if clip_min is not None:
         out = np.maximum(out, float(clip_min))
-    if clip_max is not None:
-        out = np.minimum(out, float(clip_max))
     return out
 
 

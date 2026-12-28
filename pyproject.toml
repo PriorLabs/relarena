@@ -55,6 +55,17 @@ conflicts = [
         { package = "relarena", extra = "relflow" },
     ],
     [{ group = "kurversc" }, { package = "relarena", extra = "relflow" }],
+    # toqan-ds 0.1.2 needs duckdb>=1.5,<3; kurversc pins duckdb>=1.2,<1.3.
+    [
+        { package = "relarena", extra = "kurversc" },
+        { package = "relarena", extra = "toqan-ds" },
+    ],
+    [{ group = "kurversc" }, { package = "relarena", extra = "toqan-ds" }],
+    [
+        { package = "relarena", extra = "kurversc" },
+        { package = "relarena", extra = "toqan-ds-kumo" },
+    ],
+    [{ group = "kurversc" }, { package = "relarena", extra = "toqan-ds-kumo" }],
     # The December 4 extra pins fastdfs 2026.12.4a2. The dev group and the
     # shared DFS extra stay on the stable fastdfs line.
     [

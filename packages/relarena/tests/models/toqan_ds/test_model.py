@@ -26,10 +26,7 @@ from relarena.models.toqan_ds.hurdle import (
     invert_log1p_quantiles,
     select_deterministic_regression_head,
 )
-from relarena.models.toqan_ds.kumo import (
-    apply_bayes_prior_shift,
-    sample_context_indices,
-)
+from relarena.models.toqan_ds.kumo import sample_context_indices
 from relarena_core.registry import registry
 from relarena_core.search_space import TaskStats, resolve_search_space
 from relarena_core.tuner import plan_configs
@@ -243,7 +240,7 @@ def test__hurdle__deterministic_head_selection__matches_target_profile() -> None
     assert select_deterministic_regression_head(y_heavy) == ("direct_log1p", 0.0)
 
     y_zi_raw = np.concatenate([np.zeros(30), np.linspace(1.0, 5.0, 70)])
-    assert select_deterministic_regression_head(y_zi_raw) == ("hurdle_raw", 0.0)
+    assert select_deterministic_regression_head(y_zi_raw) == ("hurdle_log1p", 0.0)
 
     y_zi_heavy = np.concatenate([np.zeros(30), np.exp(np.linspace(0.0, 6.0, 70))])
     assert select_deterministic_regression_head(y_zi_heavy) == ("hurdle_log1p", 0.0)
@@ -260,46 +257,37 @@ def test__hurdle__deterministic_head_selection__matches_target_profile() -> None
     np.testing.assert_allclose(inv, [[0.0, 10.0]], atol=1e-6)
 
 
-def test__kumo_sampling__imbalanced_and_recency__is_deterministic() -> None:
+def test__kumo_sampling__recency_and_uniform__is_deterministic() -> None:
     pool = np.arange(1000, dtype=np.int64)
-    y_imb = np.zeros(1000, dtype=np.float64)
-    y_imb[:50] = 1.0
-    idx_a = sample_context_indices(
-        pool, max_rows=200, bag_idx=0, y_pool=y_imb, balance_imbalanced=True
-    )
-    idx_b = sample_context_indices(
-        pool, max_rows=200, bag_idx=0, y_pool=y_imb, balance_imbalanced=True
-    )
-    np.testing.assert_array_equal(idx_a, idx_b)
-    assert len(idx_a) == 200
-    assert int(np.sum(y_imb[idx_a] > 0.5)) == 50
-
-    shifted = apply_bayes_prior_shift(
-        np.array([0.5, 0.8]), natural_pos_rate=0.05, context_pos_rate=0.25
-    )
-    assert shifted[0] < 0.5 and shifted[1] > shifted[0]
+    uni_a = sample_context_indices(pool, max_rows=200, bag_idx=0, recency_bag=False)
+    uni_b = sample_context_indices(pool, max_rows=200, bag_idx=0, recency_bag=False)
+    np.testing.assert_array_equal(uni_a, uni_b)
+    assert len(uni_a) == 200
 
     ts = np.arange(1000, dtype=np.int64)
-    rec = sample_context_indices(
+    rec_a = sample_context_indices(
         pool, max_rows=100, bag_idx=1, timestamps=ts, recency_bag=True
     )
-    assert len(rec) == 100
-    assert int(np.sum(rec >= 950)) >= 50
+    rec_b = sample_context_indices(
+        pool, max_rows=100, bag_idx=1, timestamps=ts, recency_bag=True
+    )
+    np.testing.assert_array_equal(rec_a, rec_b)
+    assert len(rec_a) == 100
+    assert int(np.sum(rec_a >= 950)) >= 50
 
 
 @pytest.mark.parametrize(
-    ("task_type", "use_oh", "preprocess_fm"),
+    ("task_type", "use_oh"),
     [
-        (TaskType.BINARY_CLASSIFICATION, True, False),
-        (TaskType.BINARY_CLASSIFICATION, False, True),
-        (TaskType.REGRESSION, True, False),
-        (TaskType.REGRESSION, False, True),
+        (TaskType.BINARY_CLASSIFICATION, True),
+        (TaskType.BINARY_CLASSIFICATION, False),
+        (TaskType.REGRESSION, True),
+        (TaskType.REGRESSION, False),
     ],
 )
 def test__fit_predict__synthetic_relational_db__matches_contract(
     task_type: TaskType,
     use_oh: bool,
-    preprocess_fm: bool,
 ) -> None:
     pytest.importorskip("toqan_ds")
     pytest.importorskip("lightgbm")
@@ -307,7 +295,6 @@ def test__fit_predict__synthetic_relational_db__matches_contract(
     cfg = {
         "use_outcome_history": use_oh,
         "use_text": False,
-        "preprocess_fm": preprocess_fm,
         "n_estimators": 20,
         "threads": 1,
     }
@@ -358,9 +345,9 @@ def test__fit_predict__without_dataset_and_with_tfidf_text__succeeds() -> None:
     ("task_type", "zero_inflated", "heavy_tailed", "expected_head"),
     [
         (TaskType.BINARY_CLASSIFICATION, False, False, "direct_raw"),
-        (TaskType.REGRESSION, False, False, "direct_raw"),
+        (TaskType.REGRESSION, False, False, "direct_log1p"),
         (TaskType.REGRESSION, False, True, "direct_log1p"),
-        (TaskType.REGRESSION, True, False, "hurdle_raw"),
+        (TaskType.REGRESSION, True, False, "hurdle_log1p"),
         (TaskType.REGRESSION, True, True, "hurdle_log1p"),
     ],
 )

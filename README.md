@@ -528,6 +528,8 @@ registering a method works without its extra installed.
 | `tabpfn-rel-api` | TabPFN-Rel (API) | DFS locally, fit and predict server-side; no GPU needed |
 | `graphsage`, `relgnn`, `relgt` | GraphSAGE, RelGNN, RelGT | need PyG sampling wheels, see below |
 | `rt` | [RT-PluRel, RT-J](docs/models/rt.md) | Linux x86-64 wheel, see below |
+| `toqan-ds` | [Toqan-DS (LightGBM)](docs/models/toqan-ds.md) | DuckDB DFS v3+ + outcome history + LightGBM; CPU only |
+| `toqan-ds-kumo` | [Toqan-DS (Kumo-Tabular-L)](docs/models/toqan-ds.md) | DuckDB DFS v3+ + text + Kumo-Tabular-L; GPU recommended |
 | `leaderboard`, `plots` | (reporting only) | source checkout only, `bencheval` comes from git |
 
 **GNN baselines: the PyG sampling wheels are not in the extras.** `graphsage`, `relgnn`, and
@@ -654,6 +656,8 @@ as an experimental final-fit variant.
 | `relgt` | RelGT | relational transformer | model | report | best-validation checkpoint | `relgt` |
 | `rt-plurel` | [RT-PluRel](docs/models/rt.md) | pretrained relational transformer, fine-tuned per task | **system** | report | train + val | `rt` |
 | `rt-j` | [RT-J](docs/models/rt.md) | pretrained relational transformer, fine-tuned per task | **system** | 21 tasks | train + val | `rt` |
+| `toqan-ds-lightgbm` | [Toqan-DS (LightGBM)](docs/models/toqan-ds.md) | DuckDB DFS v3+ + outcome history + LightGBM | model | pending evaluation | train + val | `toqan-ds` |
+| `toqan-ds-kumo` | [Toqan-DS (Kumo-Tabular-L)](docs/models/toqan-ds.md) | DuckDB DFS v3+ + text + Kumo-Tabular-L | model | pending evaluation | train + val | `toqan-ds-kumo` |
 
 The report presents `relgnn-es` simply as **RelGNN**, because that published-style
 best-validation-checkpoint regime performed better in our runs. The regular `relgnn` identifier

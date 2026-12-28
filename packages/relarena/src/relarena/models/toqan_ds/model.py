@@ -62,8 +62,6 @@ _LGBM_DEFAULTS: dict[str, Any] = {
     "early_stopping_rounds": 100,
     "val_frac": 0.15,
     "fallback_n_estimators": 500,
-    "min_text_coverage": 0.20,
-    "preprocess_fm": False,
     "threads": 8,
     "memory_limit": "32GiB",
     "device": "auto",
@@ -101,13 +99,6 @@ _KUMO_DEFAULTS: dict[str, Any] = {
     "context_rows": 100_000,
     "query_batch_rows": 8192,
     "recency_bag": True,
-    "balance_imbalanced": True,
-    "precision": "auto",
-    "size": "large",
-    "min_text_coverage": 0.20,
-    "corr_threshold": None,
-    "enable_hurdle": True,
-    "enable_log1p": True,
     "threads": 8,
     "memory_limit": "32GiB",
     "device": "auto",
@@ -525,7 +516,7 @@ class ToqanDSLightGBMModel(RelArenaModel):
     ) -> None:
         """Fit strictly inductive ``toqan-ds`` plans and LightGBM on `train_table`."""
         del val_table, time_limit
-        from toqan_ds import RobustFMPreprocessor, filter_label_free_features
+        from toqan_ds import filter_label_free_features
 
         cfg = {**_LGBM_DEFAULTS, **TOQAN_DS_DEFAULTS, **self.config}
         threads = int(cfg["threads"])
@@ -563,7 +554,6 @@ class ToqanDSLightGBMModel(RelArenaModel):
 
         selected, _ = filter_label_free_features(
             df_fit,
-            min_text_coverage=float(cfg["min_text_coverage"]),
             drop_exact_duplicates=True,
             seed=seed,
         )
@@ -572,15 +562,7 @@ class ToqanDSLightGBMModel(RelArenaModel):
         self._selected_cols = list(selected)
         self._threads, self._memory_limit = threads, memory_limit
 
-        self._fm_prep: Any = None
-        if bool(cfg["preprocess_fm"]):
-            self._fm_prep = RobustFMPreprocessor(seed=seed).fit(
-                df_fit[self._selected_cols]
-            )
-            x_fit = self._fm_prep.transform(df_fit[self._selected_cols])
-            self._cat_cols: list[str] = []
-        else:
-            x_fit, self._cat_cols = _prepare_lgbm_frame(df_fit, self._selected_cols)
+        x_fit, self._cat_cols = _prepare_lgbm_frame(df_fit, self._selected_cols)
 
         lgbm_params = {**_LGBM_PARAMS, "n_jobs": threads}
         best_iter = _select_lgbm_boost_rounds(
@@ -623,12 +605,7 @@ class ToqanDSLightGBMModel(RelArenaModel):
             threads=self._threads,
             memory_limit=self._memory_limit,
         )
-        if self._fm_prep is not None:
-            x_eval = self._fm_prep.transform(df_eval)
-        else:
-            x_eval, _ = _prepare_lgbm_frame(
-                df_eval, self._selected_cols, self._cat_cols
-            )
+        x_eval, _ = _prepare_lgbm_frame(df_eval, self._selected_cols, self._cat_cols)
         return np.asarray(predict_lgb(self._fitted, x_eval), dtype=np.float64).reshape(
             -1
         )
@@ -713,9 +690,7 @@ class ToqanDSKumoModel(RelArenaModel):
 
         selected, _ = filter_label_free_features(
             df_fit,
-            min_text_coverage=float(cfg["min_text_coverage"]),
             drop_exact_duplicates=True,
-            corr_threshold=cfg["corr_threshold"],
             seed=self._seed,
         )
         if not selected:
@@ -728,11 +703,7 @@ class ToqanDSKumoModel(RelArenaModel):
         self._reg_head = "direct_raw"
         self._clip_min: float | None = None
         if self._kind != "binary":
-            self._reg_head, self._clip_min = select_deterministic_regression_head(
-                y_fit,
-                enable_hurdle=bool(cfg["enable_hurdle"]),
-                enable_log1p=bool(cfg["enable_log1p"]),
-            )
+            self._reg_head, self._clip_min = select_deterministic_regression_head(y_fit)
 
     def predict(self, task: EntityTask, db: Database, table: Table) -> np.ndarray:
         """Replay fitted ``toqan-ds`` plans and run in-context ``Kumo-Tabular-L``."""
@@ -789,22 +760,15 @@ class ToqanDSKumoModel(RelArenaModel):
                 and n_fit > int(cfg["context_rows"])
                 and ts_all is not None
             ),
-            balance_imbalanced=(
-                bool(cfg["balance_imbalanced"]) and self._kind == "binary"
-            ),
-            precision=str(cfg["precision"]),
-            size=str(cfg["size"]),
             device=dev,
         )
 
         if self._kind == "binary":
-            amp_en, amp_prec = resolve_amp_precision(ens_cfg, "binary")
+            amp_prec = resolve_amp_precision("binary")
             kumo_clf = load_kumo_model(
                 "classification",
                 device=dev,
-                amp_enabled=amp_en,
                 amp_precision=amp_prec,
-                size=ens_cfg.size,
             )
             preds = fit_predict_kumo_ensemble(
                 df_all,
@@ -823,16 +787,14 @@ class ToqanDSKumoModel(RelArenaModel):
                 torch_mod.cuda.empty_cache()
             return np.clip(np.asarray(preds, dtype=np.float64).reshape(-1), 0.0, 1.0)
 
-        reg_amp_en, reg_amp_prec = resolve_amp_precision(ens_cfg, "regression")
+        reg_amp_prec = resolve_amp_precision("regression")
         head = self._reg_head
 
         if head == "direct_raw":
             kumo_reg = load_kumo_model(
                 "regression",
                 device=dev,
-                amp_enabled=reg_amp_en,
                 amp_precision=reg_amp_prec,
-                size=ens_cfg.size,
             )
             pred = fit_predict_kumo_ensemble(
                 df_all,
@@ -850,9 +812,7 @@ class ToqanDSKumoModel(RelArenaModel):
             kumo_reg = load_kumo_model(
                 "regression",
                 device=dev,
-                amp_enabled=reg_amp_en,
                 amp_precision=reg_amp_prec,
-                size=ens_cfg.size,
             )
             y_log = np.log1p(np.maximum(y_all, 0.0))
             p_log = fit_predict_kumo_ensemble(
@@ -871,28 +831,11 @@ class ToqanDSKumoModel(RelArenaModel):
         else:
             # Load P(Y > 0) classifier and conditional quantile regressor
             # sequentially so peak GPU memory stays bounded.
-            clf_cfg = KumoEnsembleConfig(
-                num_estimators=ens_cfg.num_estimators,
-                n_context_bags=ens_cfg.n_context_bags,
-                context_rows=ens_cfg.context_rows,
-                query_batch_rows=ens_cfg.query_batch_rows,
-                model_seed=ens_cfg.model_seed,
-                context_seed=ens_cfg.context_seed,
-                recency_bag=ens_cfg.recency_bag,
-                recency_schedule=ens_cfg.recency_schedule,
-                balance_imbalanced=False,
-                precision=ens_cfg.precision,
-                use_fp16=ens_cfg.use_fp16,
-                size=ens_cfg.size,
-                device=dev,
-            )
-            clf_amp_en, clf_amp_prec = resolve_amp_precision(clf_cfg, "binary")
+            clf_amp_prec = resolve_amp_precision("binary")
             kumo_clf = load_kumo_model(
                 "classification",
                 device=dev,
-                amp_enabled=clf_amp_en,
                 amp_precision=clf_amp_prec,
-                size=clf_cfg.size,
             )
             y_bin = (y_all > 0.0).astype(np.float64)
             p_pos = fit_predict_kumo_ensemble(
@@ -902,7 +845,7 @@ class ToqanDSKumoModel(RelArenaModel):
                 qry_mask,
                 kind="binary",
                 kumo_model=kumo_clf,
-                config=clf_cfg,
+                config=ens_cfg,
                 timestamps=ts_all,
                 preprocessor=self._prep,
             )
@@ -915,49 +858,26 @@ class ToqanDSKumoModel(RelArenaModel):
             kumo_reg = load_kumo_model(
                 "regression",
                 device=dev,
-                amp_enabled=reg_amp_en,
                 amp_precision=reg_amp_prec,
-                size=ens_cfg.size,
             )
-            if head == "hurdle_log1p":
-                y_log = np.log1p(np.maximum(y_all, 0.0))
-                q_log = fit_predict_kumo_ensemble(
-                    df_all,
-                    y_log,
-                    fit_pos,
-                    qry_mask,
-                    kind="regression",
-                    kumo_model=kumo_reg,
-                    config=ens_cfg,
-                    timestamps=ts_all,
-                    return_quantiles=True,
-                    preprocessor=self._prep,
-                )
-                pred = hurdle_mae_from_quantiles(
-                    p_pos,
-                    invert_log1p_quantiles(q_log),
-                    clip_min=self._clip_min,
-                    clip_max=None,
-                )
-            else:
-                q_raw = fit_predict_kumo_ensemble(
-                    df_all,
-                    y_all,
-                    fit_pos,
-                    qry_mask,
-                    kind="regression",
-                    kumo_model=kumo_reg,
-                    config=ens_cfg,
-                    timestamps=ts_all,
-                    return_quantiles=True,
-                    preprocessor=self._prep,
-                )
-                pred = hurdle_mae_from_quantiles(
-                    p_pos,
-                    q_raw,
-                    clip_min=self._clip_min,
-                    clip_max=None,
-                )
+            y_log = np.log1p(np.maximum(y_all, 0.0))
+            q_log = fit_predict_kumo_ensemble(
+                df_all,
+                y_log,
+                fit_pos,
+                qry_mask,
+                kind="regression",
+                kumo_model=kumo_reg,
+                config=ens_cfg,
+                timestamps=ts_all,
+                return_quantiles=True,
+                preprocessor=self._prep,
+            )
+            pred = hurdle_mae_from_quantiles(
+                p_pos,
+                invert_log1p_quantiles(q_log),
+                clip_min=self._clip_min,
+            )
             del kumo_reg
 
         gc.collect()
