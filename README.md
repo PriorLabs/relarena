@@ -98,7 +98,7 @@ they do not measure variation across training seeds. The plots and tables show t
 | 1 | tabpfn-rel-client-latest | Model | 2047.3 | 1942.3–2205.7 |
 | 2 | relflow-latest | Model | 1989.6 | 1901.7–2116.4 |
 | 3 | tabpfn-rel-client-2026-09-28 | Model | 1921.4 | 1860.4–2009.4 |
-| 4 | kurversc-latest | System | 1909.5 | 1837.2–2029.5 |
+| 4 | kurversc-2026-10-22 | System | 1909.5 | 1837.2–2029.5 |
 | 5 | rdblearn-latest | Model | 1897.8 | 1811.1–2016.4 |
 | 6 | tabpfn-rel-local-latest | Model | 1883.9 | 1826.5–1960.2 |
 | 7 | relflow-2026-11-04 | Model | 1852.2 | 1772.3–1967.1 |
