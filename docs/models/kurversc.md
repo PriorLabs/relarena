@@ -12,7 +12,7 @@ feature program and a CatBoost learner. It does not require or use a GPU.
 Sync RelArena's CPU dependency group and the KurveRSC extra:
 
 ```bash
-uv sync --all-packages --group cpu --extra kurversc
+uv sync --all-packages --group cpu --extra kurversc-staged
 ```
 
 ## Running KurveRSC
@@ -20,7 +20,7 @@ uv sync --all-packages --group cpu --extra kurversc
 Run one task through the ordinary RelArena CLI:
 
 ```bash
-OMP_NUM_THREADS=1 uv run --all-packages --group cpu --extra kurversc relarena \
+OMP_NUM_THREADS=1 uv run --all-packages --group cpu --extra kurversc-staged relarena \
     --model kurversc-2026-09-03 \
     --datasets rel-stack \
     --tasks user-badge \
@@ -31,7 +31,7 @@ Run all 21 RelBench v1 entity classification and regression tasks by omitting `-
 `--tasks`:
 
 ```bash
-OMP_NUM_THREADS=1 uv run --all-packages --group cpu --extra kurversc relarena \
+OMP_NUM_THREADS=1 uv run --all-packages --group cpu --extra kurversc-staged relarena \
     --model kurversc-2026-09-03 \
     --output kurversc_all_tasks.csv
 ```

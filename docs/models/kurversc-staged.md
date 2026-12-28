@@ -1,6 +1,7 @@
 # KurveRSC: generic staged system
 
-`kurversc-2026-10-22` is the versioned system; `kurversc-latest` resolves to it.
+Use `kurversc-2026-10-22` to reproduce the October staged system.
+The `kurversc-latest` alias selects [KurveRSC 0.3.1](kurversc-optimized.md).
 The earlier native `kurversc-2026-09-03` registration remains distinct. The thin adapter
 passes caller-owned censored inner/outer splits to
 `kurversc.protocol_runner.run_protocol_task`; RelArena owns hidden-label scoring.
@@ -44,8 +45,8 @@ pip install "kurversc[staged]==0.2.0" "graphreduce==1.10.18"
 ```
 
 ```bash
-uv sync --all-packages --group cpu --extra kurversc --python 3.12
-KURVERSC_DUCKDB_MEMORY_LIMIT=6GiB KURVERSC_DUCKDB_MAX_TEMP_DIRECTORY_SIZE=128GiB OMP_NUM_THREADS=1 uv run --no-sync relarena --model kurversc-latest --datasets rel-f1 --tasks driver-dnf --seed 0 --output kurversc_driver_dnf.csv
+uv sync --all-packages --group cpu --extra kurversc-staged --python 3.12
+KURVERSC_DUCKDB_MEMORY_LIMIT=6GiB KURVERSC_DUCKDB_MAX_TEMP_DIRECTORY_SIZE=128GiB OMP_NUM_THREADS=1 uv run --no-sync relarena --model kurversc-2026-10-22 --datasets rel-f1 --tasks driver-dnf --seed 0 --output kurversc_driver_dnf.csv
 ```
 
 The entire procedure shares a deadline below 24 hours, retained across resumes.

@@ -98,7 +98,7 @@ they do not measure variation across training seeds. The plots and tables show t
 | 1 | tabpfn-rel-client-latest | Model | 2047.3 | 1942.3–2205.7 |
 | 2 | relflow-latest | Model | 1989.6 | 1901.7–2116.4 |
 | 3 | tabpfn-rel-client-2026-09-28 | Model | 1921.4 | 1860.4–2009.4 |
-| 4 | kurversc-latest | System | 1909.5 | 1837.2–2029.5 |
+| 4 | kurversc-2026-10-22 | System | 1909.5 | 1837.2–2029.5 |
 | 5 | rdblearn-latest | Model | 1897.8 | 1811.1–2016.4 |
 | 6 | tabpfn-rel-local-latest | Model | 1883.9 | 1826.5–1960.2 |
 | 7 | relflow-2026-11-04 | Model | 1852.2 | 1772.3–1967.1 |
@@ -521,7 +521,8 @@ registering a method works without its extra installed.
 | Extra | Baselines | Notes |
 |---|---|---|
 | `lightgbm` | LightGBM | CPU only |
-| `kurversc` | [KurveRSC](docs/models/kurversc.md) | GraphReduce configuration search + CatBoost; CPU only |
+| `kurversc` | [KurveRSC 0.3.1](docs/models/kurversc-optimized.md) | CPU only, GraphReduce 1.10.25 |
+| `kurversc-staged` | [KurveRSC staged](docs/models/kurversc-staged.md) | CPU only, September and October registrations |
 | `relflow` | [RelFlow](docs/models/relflow.md) | neural model over raw relational records; Python 3.12, GPU recommended |
 | `rdblearn` | RDBLearn | DFS (`fastdfs`) plus a local TabPFN; GPU recommended |
 | `tabpfn-rel-local` | TabPFN-Rel (OSS) | installs `tabpfn-rel[local]`, text-free |
@@ -639,8 +640,9 @@ as an experimental final-fit variant.
 | `constant-global` | Constant (global) | global constant | model | report | train + val | core |
 | `constant-per-entity` | Constant (per-entity) | entity-wise constant | model | report | train + val | core |
 | `lightgbm` | LightGBM | entity-only tabular | model | report | train + val | `lightgbm` |
-| `kurversc-2026-09-03` | [KurveRSC](docs/models/kurversc.md) | learned GraphReduce feature plan + CatBoost | **system** | experimental | train + val | `kurversc` |
-| `kurversc-2026-10-22` | [KurveRSC staged](docs/models/kurversc-staged.md) | generic staged GraphReduce search + CatBoost | **system** | 21 tasks | train + val | `kurversc` |
+| `kurversc-2026-09-03` | [KurveRSC](docs/models/kurversc.md) | learned GraphReduce feature plan + CatBoost | **system** | experimental | train + val | `kurversc-staged` |
+| `kurversc-2026-10-22` | [KurveRSC staged](docs/models/kurversc-staged.md) | generic staged GraphReduce search + CatBoost | **system** | 21 tasks | train + val | `kurversc-staged` |
+| `kurversc-2026-12-26` (alias `kurversc-latest`) | [KurveRSC 0.3.1](docs/models/kurversc-optimized.md) | shared GraphReduce features + CatBoost | **system** | submitted | train + val | `kurversc` |
 | `rdblearn-2026-08-15` | RDBLearn | DFS + tabular foundation model | model | report | train; val retained | `rdblearn` |
 | `tabpfn-rel-local-2026-08-15` | TabPFN-Rel (OSS) | DFS + TabPFN-3 | model | report | train + val | `tabpfn-rel-local` |
 | `tabpfn-rel-client-2026-08-15` | TabPFN-Rel (API) | DFS + hosted TabPFN-3 with text | model | report | train + val | `tabpfn-rel-api` |
@@ -670,7 +672,7 @@ recipe; they differ only in the published checkpoint they warm-start from
 learner on the inner split, then freezes and replays that exact operation plan in its reporting
 arm. Their protocols and configured values are documented in
 [`models/rt/model.py`](packages/relarena/src/relarena/models/rt/model.py) and
-[`models/kurversc/model.py`](packages/relarena/src/relarena/models/kurversc/model.py). Each produces one system row
+[the KurveRSC adapters](packages/relarena/src/relarena/models/kurversc/). Each produces one system row
 with real test metrics and complete runtime, without a harness config or validation score.
 
 Everything else per method lives at its source: install caveats in

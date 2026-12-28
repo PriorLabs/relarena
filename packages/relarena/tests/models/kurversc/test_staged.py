@@ -16,13 +16,13 @@ from relarena_core import CacheConfig, RunIdentity
 from relarena_core.registry import registry
 
 
-def test__staged__has_distinct_versioned_registration_and_latest_alias() -> None:
+def test__staged__has_distinct_versioned_registration() -> None:
     assert registry.get("kurversc-2026-09-03") is KurveRSCSystem
     assert registry.get("kurversc-2026-10-22") is KurveRSC20261022System
-    assert registry.get("kurversc-latest") is KurveRSC20261022System
-    assert registry.kind("kurversc-latest") == "system"
+    assert registry.alias_for(KurveRSC20261022System.name) is None
+    assert registry.kind(KurveRSC20261022System.name) == "system"
     with pytest.raises(TypeError, match="no harness search space"):
-        registry.search_space("kurversc-latest")
+        registry.search_space(KurveRSC20261022System.name)
     assert KurveRSC20261022System.supported_task_types == frozenset(
         {TaskType.BINARY_CLASSIFICATION, TaskType.REGRESSION}
     )
