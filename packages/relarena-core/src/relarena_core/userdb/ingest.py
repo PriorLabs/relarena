@@ -150,6 +150,12 @@ def _build_database(spec: DatabaseSpec) -> tuple[Database, dict[str, pd.Series]]
     """
     table_dict: dict[str, Table] = {}
     for name, src in spec.tables.items():
+        if src.pkey is not None and src.pkey in src.fkeys:
+            raise ValueError(
+                f"Table {name!r}: column {src.pkey!r} cannot be both a pkey and "
+                "an fkey because each table is reindexed independently. Omit the "
+                "pkey or use a separate column if other tables reference this table."
+            )
         df = _read_table(src.path)
         if src.columns is not None:
             keys = {c for c in (src.pkey, src.time_col, *src.fkeys) if c is not None}

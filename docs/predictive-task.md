@@ -112,6 +112,9 @@ results:
 
 - Primary keys are reindexed to `0..n-1` internally, so string or gappy ids are fine
   - but each `pkey` must be unique and non-null.
+- A column cannot be both a `pkey` and a foreign key. For a one-to-one
+  relationship, list the child column only in `fkeys`. If other tables reference
+  the child, give it a separate `pkey` column.
 - Every `fkeys` value must name another table in the database file, and that table
   must declare the `pkey`.
 - Only event/log tables get a `time_col`; static dimension tables omit it. A
