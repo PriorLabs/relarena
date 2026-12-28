@@ -115,6 +115,8 @@ results:
 - A column cannot be both a `pkey` and a foreign key. For a one-to-one
   relationship, list the child column only in `fkeys`. If other tables reference
   the child, give it a separate `pkey` column.
+- A `time_col` cannot also be a `pkey` or a foreign key, because keys are replaced
+  with row numbers. Duplicate the date column and use the copy as the `time_col`.
 - Every `fkeys` value must name another table in the database file, and that table
   must declare the `pkey`.
 - Only event/log tables get a `time_col`; static dimension tables omit it. A

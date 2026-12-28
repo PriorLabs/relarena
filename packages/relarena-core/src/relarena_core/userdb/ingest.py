@@ -156,6 +156,13 @@ def _build_database(spec: DatabaseSpec) -> tuple[Database, dict[str, pd.Series]]
                 "an fkey because each table is reindexed independently. Omit the "
                 "pkey or use a separate column if other tables reference this table."
             )
+        if src.time_col is not None and src.time_col in (src.pkey, *src.fkeys):
+            role = "a pkey" if src.time_col == src.pkey else "an fkey"
+            raise ValueError(
+                f"Table {name!r}: column {src.time_col!r} cannot be both the time_col "
+                f"and {role} because reindexing replaces keys with row numbers. "
+                "Duplicate the date column and use the copy as the time_col."
+            )
         df = _read_table(src.path)
         if src.columns is not None:
             keys = {c for c in (src.pkey, src.time_col, *src.fkeys) if c is not None}

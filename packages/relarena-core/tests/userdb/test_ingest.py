@@ -152,6 +152,63 @@ def test__build_dataset__shared_primary_and_foreign_key__raises(
         build_dataset(spec, val_timestamp="2020-01-01", test_timestamp="2020-02-01")
 
 
+@pytest.mark.parametrize(
+    ("table", "role"), [("calendar", "a pkey"), ("sales", "an fkey")]
+)
+def test__build_dataset__time_col_shared_with_key__raises(
+    tmp_path: Path, table: str, role: str
+) -> None:
+    """Reindexing a key must not replace the table's timestamps with row numbers."""
+    dates = pd.DataFrame({"date": pd.to_datetime(["2020-01-01", "2020-01-02"])})
+    dates.to_parquet(tmp_path / "calendar.parquet")
+    dates.to_parquet(tmp_path / "sales.parquet")
+    time_cols = {table: "date"}
+    spec = DatabaseSpec(
+        tables={
+            "calendar": TableSource(
+                path=str(tmp_path / "calendar.parquet"),
+                pkey="date",
+                time_col=time_cols.get("calendar"),
+            ),
+            "sales": TableSource(
+                path=str(tmp_path / "sales.parquet"),
+                time_col=time_cols.get("sales"),
+                fkeys={"date": "calendar"},
+            ),
+        }
+    )
+    with pytest.raises(ValueError, match=f"Table '{table}'.*'date'.*time_col.*{role}"):
+        build_dataset(spec, val_timestamp="2020-01-01", test_timestamp="2020-01-02")
+
+
+def test__build_dataset__duplicated_date_column__keeps_timestamps(
+    tmp_path: Path,
+) -> None:
+    """A copied date column serves as time_col while the original stays a key."""
+    dates = pd.to_datetime(["2020-01-02", "2020-01-01", "2020-01-03"])
+    df = pd.DataFrame({"date": dates, "event_time": dates})
+    df.to_parquet(tmp_path / "calendar.parquet")
+    df.to_parquet(tmp_path / "sales.parquet")
+    spec = DatabaseSpec(
+        tables={
+            "calendar": TableSource(
+                path=str(tmp_path / "calendar.parquet"),
+                pkey="date",
+                time_col="event_time",
+            ),
+            "sales": TableSource(
+                path=str(tmp_path / "sales.parquet"),
+                time_col="event_time",
+                fkeys={"date": "calendar"},
+            ),
+        }
+    )
+    ds = build_dataset(spec, val_timestamp="2020-01-01", test_timestamp="2020-01-02")
+    sales = ds.get_db().table_dict["sales"].df
+    assert sales["date"].tolist() == [1, 0]
+    assert sales["event_time"].tolist() == list(dates[:2])
+
+
 def test__build_dataset__distinct_keys__preserve_links(tmp_path: Path) -> None:
     """A self-reference and a profile without a primary key use the same id map."""
     nodes = tmp_path / "nodes.csv"
