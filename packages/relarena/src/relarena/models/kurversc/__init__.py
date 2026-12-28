@@ -6,6 +6,9 @@ from relarena.models.kurversc.optimized import (
     system_with_learner,
 )
 from relarena.models.kurversc.staged import KurveRSC20261022System
+from relarena_core.registry import registry
+
+registry.register_alias("kurversc-latest", KurveRSC20261226System.name)
 
 __all__ = [
     "KURVERSC_DEFAULTS",

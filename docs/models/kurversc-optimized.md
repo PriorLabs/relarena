@@ -1,9 +1,15 @@
 # KurveRSC 0.3.1 shared search
 
-Use `kurversc-2026-12-26` for this CPU system. It supports binary classification
+Use `--model kurversc-latest` to run KurveRSC 0.3.1. RelArena records
+`kurversc-2026-12-26` in the results. Use that dated name to reproduce this
+version after the alias moves. This CPU system supports binary classification
 and regression at seed 0. The [September](kurversc.md) and
 [October](kurversc-staged.md) registrations use the separate
-`kurversc-staged` extra. The alias `kurversc-latest` still selects October.
+`kurversc-staged` extra.
+
+Older leaderboards used `kurversc-latest` for the [October staged
+system](kurversc-staged.md#reproduction-and-provenance). Its scores remain
+under `kurversc-2026-10-22` in the results CSV.
 
 KurveRSC 0.3.1 ships the complete forecasting procedure. For standalone
 use, install `kurversc==0.3.1` and follow the [dataframe example](https://github.com/kurveai/kurversc/blob/v0.3.1/examples/inductive_forecast.py).

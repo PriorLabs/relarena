@@ -19,11 +19,13 @@ from relarena_core import InnerSplit, OuterSplit, RunIdentity
 from relarena_core.registry import registry
 
 
-def test__optimized__registered_as_dated_system() -> None:
-    assert registry.get("kurversc-2026-12-26") is KurveRSC20261226System
-    assert registry.kind("kurversc-2026-12-26") == "system"
+@pytest.mark.parametrize("name", ["kurversc-2026-12-26", "kurversc-latest"])
+def test__optimized__registered_as_dated_system(name: str) -> None:
+    assert registry.resolve(name) == "kurversc-2026-12-26"
+    assert registry.get(name) is KurveRSC20261226System
+    assert registry.kind(name) == "system"
     with pytest.raises(TypeError, match="no harness search space"):
-        registry.search_space("kurversc-2026-12-26")
+        registry.search_space(name)
 
 
 @pytest.fixture

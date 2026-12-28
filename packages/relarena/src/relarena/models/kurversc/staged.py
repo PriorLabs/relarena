@@ -13,7 +13,6 @@ import numpy as np
 from relbench.base import EntityTask, TaskType
 
 from relarena_core import InnerSplit, OuterSplit, RelArenaSystem, register_system
-from relarena_core.registry import registry
 
 
 @register_system
@@ -64,7 +63,5 @@ class KurveRSC20261022System(RelArenaSystem):
         self.complete_pipeline_output = result.output
         return result.predictions["prediction"].to_numpy(dtype=float)
 
-
-registry.register_alias("kurversc-latest", KurveRSC20261022System.name)
 
 __all__ = ["KurveRSC20261022System"]
