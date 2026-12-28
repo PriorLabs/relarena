@@ -28,7 +28,11 @@ from relarena_core.registry import registry
 ROOT = Path(__file__).resolve().parents[1]
 #: Methods ranked without registering in the dev environment, because their package
 #: pins dependencies that conflict with it, mapped to their board label.
-EXTERNAL_METHODS: dict[str, str] = {"rdblearn-2026-12-04": "rdblearn-latest"}
+EXTERNAL_METHODS: dict[str, str] = {
+    "rdblearn-2026-12-04": "rdblearn-latest",
+    "relflow-2026-11-04": "relflow-2026-11-04",
+    "relflow-2026-11-30": "relflow-latest",
+}
 START = "<!-- BEGIN GENERATED LEADERBOARDS -->"
 END = "<!-- END GENERATED LEADERBOARDS -->"
 MODEL_COLOR = "#557a95"
