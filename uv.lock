@@ -3971,8 +3971,8 @@ requires-dist = [
     { name = "relbench", specifier = "==2.1.2" },
     { name = "relflow", marker = "python_full_version >= '3.12' and extra == 'relflow-20261231'", specifier = "==0.8.0rc2" },
     { name = "relflow", extras = ["text"], marker = "python_full_version >= '3.12' and extra == 'relflow'", specifier = "==0.6.0" },
-    { name = "relflow-battlebots", extras = ["december"], marker = "python_full_version >= '3.12' and extra == 'relflow-20261231'", specifier = "==0.1.0" },
-    { name = "relflow-battlebots", extras = ["november"], marker = "python_full_version >= '3.12' and extra == 'relflow'", specifier = "==0.1.0" },
+    { name = "relflow-battlebots", extras = ["december"], marker = "python_full_version >= '3.12' and extra == 'relflow-20261231'", specifier = "==0.1.1" },
+    { name = "relflow-battlebots", extras = ["november"], marker = "python_full_version >= '3.12' and extra == 'relflow'", specifier = "==0.1.1" },
     { name = "scikit-learn", specifier = ">=1.3" },
     { name = "sentence-transformers", marker = "extra == 'rdl'" },
     { name = "setuptools", marker = "extra == 'rdblearn-20261204'", specifier = "<82" },
@@ -4230,15 +4230,15 @@ wheels = [
 
 [[package]]
 name = "relflow-battlebots"
-version = "0.1.0"
+version = "0.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "duckdb", version = "1.5.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-13-relarena-core-dfs' or extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-rdblearn') and extra == 'extra-8-relarena-rdblearn-20261204' or extra == 'extra-8-relarena-rdblearn-20261204' and extra == 'group-18-relarena-workspace-dev' or extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda'" },
     { name = "relarena-core", marker = "python_full_version >= '3.12' or (extra == 'extra-13-relarena-core-dfs' or extra == 'extra-8-relarena-nori-rel' or extra == 'extra-8-relarena-rdblearn') and extra == 'extra-8-relarena-rdblearn-20261204' or extra == 'extra-8-relarena-rdblearn-20261204' and extra == 'group-18-relarena-workspace-dev' or extra == 'group-18-relarena-workspace-cpu' and extra == 'group-18-relarena-workspace-cuda'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f0/af/5e9ff4341e0b334832c4c967a5871dfcfc39c6f9cf824f3b64f4a47a7529/relflow_battlebots-0.1.0.tar.gz", hash = "sha256:af89cda7275253bd5a1e296a79e6457fb13d3c76da71a2fa0a4b132368852390", size = 49307, upload-time = "2026-12-28T23:20:28.08Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/17/23/bc5bf28665211fb69300246208fd1695769892e29f4b6fb6d9468bddaf0d/relflow_battlebots-0.1.1.tar.gz", hash = "sha256:8af0610a0ce002428988571c3153a156e602bbbc4635c0d54b7c2b113a8fee28", size = 49276, upload-time = "2026-12-29T08:27:05.234Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/43/a565981f15a579c32d0f66605a7ebfaa72be5f63240bb6c409ae461e6e07/relflow_battlebots-0.1.0-py3-none-any.whl", hash = "sha256:561dd6ee742c07b545f9db83942518d320fe9d33eb75054ff2a6178eb6cdf932", size = 59980, upload-time = "2026-12-28T23:20:26.844Z" },
+    { url = "https://files.pythonhosted.org/packages/93/0f/509d2d4dfaa3fae0bd2a8484029b4a137373bd862a109469cd0b31724459/relflow_battlebots-0.1.1-py3-none-any.whl", hash = "sha256:b6ceaa2f1402c686ba76c162b6ad189c30dd43be35488eca62db56e04a40cb78", size = 59926, upload-time = "2026-12-29T08:27:03.892Z" },
 ]
 
 [package.optional-dependencies]
