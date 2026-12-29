@@ -20,8 +20,6 @@ _BASELINES = {
     "relgnn",
     "relgnn-es",
     "relgt",
-    "relflow-2026-11-04",
-    "relflow-2026-11-30",
     "rt-j",
     "rt-plurel",
 }
@@ -37,7 +35,7 @@ class BlockBackends(importlib.abc.MetaPathFinder):
         if fullname.split('.')[0] in {{
             'fastdfs', 'tabpfn', 'tabpfn_client', 'torch_geometric',
             'torch_frame', 'relational_transformer', 'graphreduce', 'lightgbm',
-            'synthefy_nori', 'relflow',
+            'synthefy_nori',
         }}:
             raise ModuleNotFoundError(fullname, name=fullname)
         return None

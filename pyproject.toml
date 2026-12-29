@@ -32,13 +32,13 @@ package = false
 exclude-newer = "3 days"
 # Pre-releases are installed only when a requirement names one. This keeps
 # fastdfs>=1.2 on the stable line while the December 4 extra pins 2026.12.4a2.
-prerelease-package = { fastdfs = "explicit", rdblearn = "explicit" }
+prerelease-package = { fastdfs = "explicit", rdblearn = "explicit", relflow = "explicit" }
 # Allow these backends and plugins within their declared version bounds
 # without weakening the cutoff for unrelated dependencies.
 # The September fastdfs cutoff has passed. fastdfs, rdblearn, and hopkeeper are
 # pinned exactly by the rdblearn-20261204 extra, including pre-releases newer
 # than the rolling window.
-exclude-newer-package = { relflow = false, relational-transformer = false, graphreduce = false, kurversc = false, tabpfn-rel = false, tabpfn-client = false, fastdfs = false, rdblearn = false, hopkeeper = false, certifi = "0 days" }
+exclude-newer-package = { relflow = false, relflow-battlebots = false, relational-transformer = false, graphreduce = false, kurversc = false, tabpfn-rel = false, tabpfn-client = false, fastdfs = false, rdblearn = false, hopkeeper = false, certifi = "0 days" }
 conflicts = [
     # Specifying this conflict avoids uv trying to resolve the pypi and cpu versions
     # of torch simultaneously.
@@ -55,6 +55,16 @@ conflicts = [
         { package = "relarena", extra = "relflow" },
     ],
     [{ group = "kurversc" }, { package = "relarena", extra = "relflow" }],
+    [
+        { package = "relarena", extra = "kurversc" },
+        { package = "relarena", extra = "relflow-20261231" },
+    ],
+    [{ group = "kurversc" }, { package = "relarena", extra = "relflow-20261231" }],
+    # The two extras pin different releases of relflow.
+    [
+        { package = "relarena", extra = "relflow" },
+        { package = "relarena", extra = "relflow-20261231" },
+    ],
     # The December 4 extra pins fastdfs 2026.12.4a2. The dev group and the
     # shared DFS extra stay on the stable fastdfs line.
     [

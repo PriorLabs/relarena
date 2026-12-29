@@ -66,7 +66,16 @@ Paper = "https://arxiv.org/abs/2608.16319"
 relarena = "relarena.cli:main"
 
 [project.optional-dependencies]
-relflow = ["relflow[text]==0.6.0; python_version >= '3.12'", "duckdb>=1.5.0"]
+# relflow's entries register from their own package, relflow-battlebots.
+relflow = [
+    "relflow-battlebots[november]==0.1.1; python_version >= '3.12'",
+    "relflow[text]==0.6.0; python_version >= '3.12'",
+]
+# relflow-2026-12-31 runs on relflow 0.8.
+relflow-20261231 = [
+    "relflow-battlebots[december]==0.1.1; python_version >= '3.12'",
+    "relflow==0.8.0rc2; python_version >= '3.12'",
+]
 # Per-method extras (lazy-import + optional-dependency pattern; imported when run).
 lightgbm = ["lightgbm>=4.0,<4.7"]
 # KurveRSC owns GraphReduce configuration search and CatBoost fitting. It is a
